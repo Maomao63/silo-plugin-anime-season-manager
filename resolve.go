@@ -174,8 +174,12 @@ func (s *server) arrLists(ctx context.Context) arrLists {
 // onlyInArr reports a state that a real Silo request state replaces.
 func onlyInArr(state string) bool { return state == "in_sonarr" || state == "in_radarr" }
 
-// finished reports a request that is done. Any other request state gives way
-// to "in_sonarr" or "in_radarr" once the title is monitored there.
+// sentOn reports a request that Silo has passed on and that is not done yet.
+func sentOn(state string) bool {
+	return state != "" && state != "pending" && !finished(state) && !onlyInArr(state)
+}
+
+// finished reports a request that is done.
 func finished(state string) bool { return state == "available" || state == "completed" }
 
 // findRadarr finds a film in Radarr: by TMDB ID, else by title and year.
@@ -198,14 +202,14 @@ func findRadarr(it *Item, movies map[int]radarr.Movie) (radarr.Movie, bool) {
 	return list[i], true
 }
 
-// applyRadarr marks films Radarr monitors, requested through Silo or not,
-// as long as Silo has no file.
+// applyRadarr marks films Radarr monitors, and films it has for a request
+// Silo has sent on, as long as Silo has no file.
 func applyRadarr(items []*Item, movies map[int]radarr.Movie) {
 	for _, it := range items {
 		if finished(it.Requested) || it.InLibrary {
 			continue
 		}
-		if m, ok := findRadarr(it, movies); ok && m.Monitored {
+		if m, ok := findRadarr(it, movies); ok && (m.Monitored || sentOn(it.Requested)) {
 			it.Requested = "in_radarr"
 		}
 	}
@@ -248,12 +252,18 @@ func inSonarr(it *Item, series map[int]sonarr.Series) (sonarr.Series, int, bool)
 	return sonarr.Series{}, 0, false
 }
 
-// applySonarr marks titles whose season Sonarr monitors. A title requested
-// through Silo is marked however many episodes are there; without a request
-// only when Silo has no files of it.
+// applySonarr marks the titles Sonarr takes care of. A request Silo has sent
+// on is marked whenever Sonarr has the series: Sonarr may monitor only single
+// episodes, or not list the season yet. Without such a request the series must
+// be monitored, a sequel's season too, and Silo must have no files of it.
 func applySonarr(items []*Item, series map[int]sonarr.Series, proofs map[int]sonarrProof) {
 	for _, it := range items {
 		if finished(it.Requested) {
+			continue
+		}
+		sr, season, ok := inSonarr(it, series)
+		if ok && sentOn(it.Requested) {
+			it.Requested = "in_sonarr"
 			continue
 		}
 		requested := it.Requested != ""
@@ -263,14 +273,13 @@ func applySonarr(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 			}
 			continue
 		}
-		sr, season, ok := inSonarr(it, series)
 		if !ok || !sr.Monitored {
 			continue
 		}
 		if season == 0 && len(sr.Seasons) == 1 {
 			season = sr.Seasons[0].Number
 		}
-		if season == 0 && requested {
+		if !requested && !it.InLibrary && season == 1 {
 			it.Requested = "in_sonarr"
 			continue
 		}

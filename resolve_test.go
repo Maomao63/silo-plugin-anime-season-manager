@@ -80,6 +80,8 @@ func TestApplySonarr(t *testing.T) {
 	series := map[int]sonarr.Series{
 		480173: {TVDBID: 480173, TMDBID: 77, Title: "Kizu", AltTitles: []string{"Kizuguchi to Houtai"}, Year: 2027, Monitored: true, Seasons: []sonarr.SeasonStats{{Number: 1, Monitored: true}}},
 		5:      {TVDBID: 5, Title: "Lang", Year: 2020, Monitored: true, Seasons: []sonarr.SeasonStats{{Number: 1, Monitored: true, FileCount: 12}, {Number: 2, Monitored: true}, {Number: 3}}},
+		6:      {TVDBID: 6, Title: "Einzeln", Year: 2027, Monitored: true, Seasons: []sonarr.SeasonStats{{Number: 1}}},
+		8:      {TVDBID: 8, Title: "Aus", Year: 2027, Seasons: []sonarr.SeasonStats{{Number: 1}}},
 	}
 	items := []*Item{
 		wound(),
@@ -92,9 +94,21 @@ func TestApplySonarr(t *testing.T) {
 		{Format: "TV", tvdbID: 5, tvdbSeason: 1, InLibrary: true, Requested: "processing"}, // some episodes are there
 		{Format: "TV", tvdbID: 5, tvdbSeason: 3, Requested: "pending"},                     // season not monitored
 		{Format: "TV", Title: "Anders", Requested: "processing", Target: &Target{MediaType: "series", TMDBID: 77}},
+		// Sonarr may monitor single episodes and leave the season itself off.
+		{Format: "TV", tvdbID: 6, tvdbSeason: 1, Requested: "processing"},
+		{Format: "TV", tvdbID: 6, tvdbSeason: 1},
+		{Format: "TV", tvdbID: 6, tvdbSeason: 1, InLibrary: true},
+		{Format: "TV", tvdbID: 6, tvdbSeason: 1, Requested: "pending"}, // waits for approval
+		{Format: "TV", tvdbID: 5, tvdbSeason: 3, Requested: "approved"},
+		{Format: "TV", tvdbID: 5, tvdbSeason: 4, Requested: "queued"}, // season not listed yet
+		{Format: "TV", tvdbID: 5, tvdbSeason: 3},                      // a sequel can still be requested
+		{Format: "TV", tvdbID: 8, tvdbSeason: 1, Requested: "downloading"},
+		{Format: "TV", tvdbID: 8, tvdbSeason: 1},
+		{Format: "TV", Title: "Fehlt", Requested: "processing"},
 	}
 	applySonarr(items, series, nil)
-	for i, want := range []string{"in_sonarr", "", "in_sonarr", "", "", "in_sonarr", "completed", "in_sonarr", "pending", "in_sonarr"} {
+	for i, want := range []string{"in_sonarr", "", "in_sonarr", "", "", "in_sonarr", "completed", "in_sonarr", "pending", "in_sonarr",
+		"in_sonarr", "in_sonarr", "", "pending", "in_sonarr", "in_sonarr", "", "in_sonarr", "", "processing"} {
 		if items[i].Requested != want {
 			t.Errorf("item %d: %q, want %q", i, items[i].Requested, want)
 		}
@@ -145,9 +159,10 @@ func TestApplyRadarr(t *testing.T) {
 		{Format: "MOVIE", Target: film(7), Requested: "processing"},
 		{Format: "TV", Target: &Target{MediaType: "series", TMDBID: 7}}, // a series with the same number
 		{Format: "TV", Title: "Mezameru Shinpi", Year: 2026},
+		{Format: "MOVIE", Target: film(8), Requested: "processing"},
 	}
 	applyRadarr(items, movies)
-	for i, want := range []string{"in_radarr", "in_radarr", "", "", "", "in_radarr", "", ""} {
+	for i, want := range []string{"in_radarr", "in_radarr", "", "", "", "in_radarr", "", "", "in_radarr"} {
 		if items[i].Requested != want {
 			t.Errorf("item %d: %q, want %q", i, items[i].Requested, want)
 		}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- A requested title that is in Sonarr or Radarr always shows "In Sonarr" or "In Radarr" instead of "Downloading", also when Sonarr monitors only single episodes or does not list the season yet.
+- A new series that is monitored in Sonarr shows "In Sonarr" even if its season is switched off there.
+
 ## 0.8.0
 
 First public release.

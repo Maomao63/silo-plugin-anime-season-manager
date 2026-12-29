@@ -51,7 +51,7 @@ type Item struct {
 	// Requested is the user-facing state of this profile's request for the
 	// target (pending, approved, processing, partially_available, available),
 	// or empty.
-	// "in_sonarr" and "in_radarr" mean Sonarr or Radarr monitors it,
+	// "in_sonarr" and "in_radarr" mean Sonarr or Radarr takes care of it,
 	// requested through Silo or not.
 	Requested string `json:"requested,omitempty"`
 
