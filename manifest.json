@@ -1,0 +1,169 @@
+{
+  "plugin_id": "maomao63.anime-season",
+  "version": "0.8.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "presentation": {
+    "display_name": "Anime Season Manager",
+    "summary": "A sidebar page with the current and the next anime season from AniList: see what you already have, request the rest, and collect finished shows automatically.",
+    "description_markdown": "Adds an **Anime Season Manager** page to the sidebar. It lists the current and the next anime season from AniList (most popular first), marks titles that are in the library, requested, or monitored by Sonarr or Radarr, and requests the rest through Silo's own request flow (routing, approval and limits apply as usual). The page is in English, or in German for browsers set to German.\n\nAniList titles are matched to TMDB with the community list Fribb/anime-lists, then through Sonarr, Radarr and a strict search in Silo. Sequels are matched to the right season by their start date. Nothing is ever requested automatically; an uncertain title is left for you to pick by hand, or marked *Not listed yet*.\n\n**Season-Finish** (optional, off by default): every 6 hours the plugin checks which anime of the season have finished and are complete in Sonarr, and puts them into the personal collection **<Season>-Finish**, e.g. \"Fall 2026-Finish\". The plugin only reads Sonarr and Radarr and only manages collection entries it added itself.",
+    "setup_markdown": "1. In Silo, create an API key for your account (Settings → API keys) that may read the account and its profiles and create requests.\n2. Enter it under **Silo**. Requests act as the viewer's profile, so only profiles of that key's account can request; other accounts see the list without buttons.\n3. Leave the Silo address empty unless Silo listens somewhere other than http://127.0.0.1:8080 inside its container.\n4. Optional: enter address **and** API key of Sonarr (under Season-Finish and Sonarr) and Radarr. This improves matching, shows what they already monitor and adds direct links. The Season-Finish module itself can stay off.\n5. Optional: switch the Finish module on. \"Check Finish now\" on the page runs the check at once.",
+    "homepage_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
+    "source_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
+    "support_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/issues",
+    "changelog_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/blob/main/CHANGELOG.md",
+    "publisher_name": "Maomao63",
+    "publisher_url": "https://github.com/Maomao63",
+    "license_spdx": "Apache-2.0"
+  },
+  "supported_platforms": [
+    {
+      "os": "linux",
+      "arch": "amd64"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64"
+    }
+  ],
+  "capabilities": [
+    {
+      "type": "http_routes.v1",
+      "id": "page",
+      "display_name": "Anime Season Manager page",
+      "description": "Sidebar page with the current and next AniList season and a request button."
+    },
+    {
+      "type": "scheduled_task.v1",
+      "id": "finish",
+      "display_name": "Season-Finish check",
+      "description": "Puts finished anime of the running season (all episodes in Sonarr) into the collection <Season>-Finish.",
+      "scheduled_task": {
+        "default_trigger": {
+          "type": "interval",
+          "interval_ms": 21600000
+        }
+      }
+    }
+  ],
+  "http_routes": [
+    {
+      "id": "page",
+      "method": "GET",
+      "path": "/*",
+      "access": "authenticated",
+      "navigable": true,
+      "navigation_label": "Anime Season Manager",
+      "navigation_kind": "user"
+    },
+    {
+      "id": "request",
+      "method": "POST",
+      "path": "/api/request",
+      "access": "authenticated"
+    },
+    {
+      "id": "finish-run",
+      "method": "POST",
+      "path": "/api/finish-run",
+      "access": "authenticated"
+    }
+  ],
+  "global_config_schema": [
+    {
+      "key": "silo",
+      "title": "Silo",
+      "description": "API key the page uses to file requests as the viewer's profile.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"api_key\":{\"type\":\"string\"},\"base_url\":{\"type\":\"string\"},\"season_page_enabled\":{\"type\":\"boolean\"}},\"additionalProperties\":false}",
+      "required": false,
+      "admin_form": {
+        "submit_label": "Save",
+        "fields": [
+          {
+            "key": "api_key",
+            "label": "Silo API key",
+            "description": "An account API key (sa_…). Without it the page shows the seasons but cannot request.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          },
+          {
+            "key": "base_url",
+            "label": "Silo address (optional)",
+            "description": "Empty means http://127.0.0.1:8080, Silo's own port inside its container.",
+            "control": "ADMIN_FORM_CONTROL_TEXT"
+          },
+          {
+            "key": "season_page_enabled",
+            "label": "Season page on",
+            "description": "Off: the page only shows a notice; nothing is read from AniList and nothing can be requested.",
+            "control": "ADMIN_FORM_CONTROL_SWITCH",
+            "default_value": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "finish",
+      "title": "Season-Finish and Sonarr",
+      "description": "Sonarr connection, used for matching and status, and the optional module that collects finished anime in <Season>-Finish.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"enabled\":{\"type\":\"boolean\"},\"sonarr_url\":{\"type\":\"string\"},\"sonarr_api_key\":{\"type\":\"string\"},\"profile\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "required": false,
+      "admin_form": {
+        "submit_label": "Save",
+        "fields": [
+          {
+            "key": "enabled",
+            "label": "Finish module on",
+            "description": "Off: the check changes nothing; existing collections stay.",
+            "control": "ADMIN_FORM_CONTROL_SWITCH",
+            "default_value": false
+          },
+          {
+            "key": "sonarr_url",
+            "label": "Sonarr address",
+            "description": "For example http://192.0.2.10:8989, as reachable from the Silo server. Also used for the links on the page.",
+            "control": "ADMIN_FORM_CONTROL_TEXT"
+          },
+          {
+            "key": "sonarr_api_key",
+            "label": "Sonarr API key",
+            "description": "Sonarr → Settings → General → API Key. Only used for reading.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          },
+          {
+            "key": "profile",
+            "label": "Profile (optional)",
+            "description": "Name of the Silo profile that gets the Finish collections. Empty: the first profile of the key's account.",
+            "control": "ADMIN_FORM_CONTROL_TEXT"
+          }
+        ]
+      }
+    },
+    {
+      "key": "radarr",
+      "title": "Radarr",
+      "description": "Optional: recognises films that are already in Radarr. Only read.",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"url\":{\"type\":\"string\"},\"api_key\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "required": false,
+      "admin_form": {
+        "submit_label": "Save",
+        "fields": [
+          {
+            "key": "url",
+            "label": "Radarr address",
+            "description": "For example http://192.0.2.10:7878, as reachable from the Silo server. Also used for the links on the page.",
+            "control": "ADMIN_FORM_CONTROL_TEXT"
+          },
+          {
+            "key": "api_key",
+            "label": "Radarr API key",
+            "description": "Radarr → Settings → General → API Key. Only used for reading.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    }
+  ]
+}

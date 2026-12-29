@@ -1,0 +1,8 @@
+/plugin
+/dist/
+*.test
+*.out
+.env
+/.claude/
+/.superpowers/
+/ARBEITSPROTOKOLL.md

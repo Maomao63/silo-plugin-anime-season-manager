@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Anime Season Manager · Silo</title>
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #16191e; --panel2: #1d2128; --border: #2a2f37;
+    --text: #e9edf1; --muted: #98a2ad; --accent: #8fe3c5; --accent-bg: #1f3a32;
+    --warn: #f3c969; --warn-bg: #3a3220; --bad: #f08a8a; --info: #9bbfff; --info-bg: #1f2a40;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  .wrap { max-width: 1600px; margin: 0 auto; padding: 20px 24px 60px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; }
+  .back:hover { color: var(--text); }
+  h1 { margin: 10px 0 2px; font-size: 24px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+  [hidden] { display: none !important; }
+  .finishbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+  .finishbar .btn { width: auto; margin: 0; padding: 7px 14px; }
+  .finishmsg { color: var(--muted); font-size: 14px; }
+  .notice { background: var(--warn-bg); color: var(--warn); border: 1px solid #5a4a26;
+    border-radius: var(--radius); padding: 10px 14px; margin: 0 0 14px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 16px; border-radius: 999px; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .tab small { color: var(--muted); margin-left: 6px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 18px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 4px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
+  .chip[aria-pressed="true"] { color: var(--text); border-color: var(--muted); background: var(--panel2); }
+  input[type="search"], .dlg input[type="text"] { background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; min-width: 220px; }
+  label.check { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; display: flex; flex-direction: column; }
+  .poster { position: relative; aspect-ratio: 2 / 3; background: var(--panel2); cursor: pointer; padding: 0; border: 0; width: 100%; display: block; }
+  .poster:hover img { filter: brightness(1.1); }
+  .poster:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .poster { overflow: hidden; }
+  .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badges { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .badge { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 6px;
+    background: rgba(13,15,18,.85); color: var(--text); border: 1px solid rgba(255,255,255,.12); }
+  .badge.ok { color: var(--accent); border-color: rgba(143,227,197,.5); }
+  .badge.req { color: var(--info); border-color: rgba(155,191,255,.5); }
+  .badge.unlisted { color: #f3c969; border-color: rgba(243,201,105,.5); }
+  .badge.score { margin-left: auto; }
+  .body { padding: 8px 9px 9px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .clamp1, .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .clamp1 { -webkit-line-clamp: 1; } .clamp2 { -webkit-line-clamp: 2; }
+  .title { font-weight: 600; font-size: 13px; line-height: 1.3; }
+  .title a { text-decoration: none; }
+  .title a:hover { text-decoration: underline; }
+  .romaji { color: var(--muted); font-size: 11px; }
+  .genres { color: var(--muted); font-size: 11px; }
+  .meta { color: var(--muted); font-size: 11px; }
+  .spacer { flex: 1; }
+  .card .btn { margin-top: 6px; padding: 5px 8px; font-size: 13px; }
+  .btn { margin-top: 8px; background: var(--accent-bg); color: var(--accent); border: 1px solid rgba(143,227,197,.45);
+    border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 600; cursor: pointer; width: 100%; }
+  .btn:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.secondary { background: var(--panel2); color: var(--muted); border-color: var(--border); font-weight: 500; }
+  .btn.info { background: var(--info-bg); color: var(--info); border-color: rgba(155,191,255,.45); }
+  .empty { color: var(--muted); padding: 30px 0; }
+  .loading { color: var(--muted); padding: 40px 0; text-align: center; }
+  dialog.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 16px; padding: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); }
+  dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+  .dlg-head { display: flex; gap: 14px; padding: 18px 18px 8px; }
+  .dlg-head img { width: 92px; border-radius: 8px; flex: none; aspect-ratio: 2/3; object-fit: cover; background: var(--panel2); }
+  .dlg-head h2 { margin: 0 0 4px; font-size: 18px; }
+  .dlg-body { padding: 4px 18px 8px; }
+  .dlg-foot { display: flex; gap: 8px; padding: 12px 18px 18px; justify-content: flex-end; }
+  .dlg-foot .btn { width: auto; margin: 0; padding: 7px 16px; }
+  .overview { color: var(--muted); font-size: 13px; max-height: 6.5em; overflow: auto; margin: 6px 0 0; }
+  .info-head { display: flex; gap: 16px; padding: 18px 18px 8px; }
+  .info-head img { width: 150px; border-radius: 10px; flex: none; aspect-ratio: 2/3; object-fit: cover; background: var(--panel2); align-self: flex-start; }
+  .info-head h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.3; }
+  .info-head .badges { position: static; margin: 6px 0; }
+  .info-head .badge.score { margin-left: 0; }
+  .info-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; margin-top: 8px; }
+  .info-facts dt { color: var(--muted); } .info-facts dd { margin: 0; }
+  .info-desc { white-space: pre-line; font-size: 14px; line-height: 1.5; color: var(--text); margin: 6px 0 0;
+    max-height: 40vh; overflow: auto; }
+  .info-links { display: flex; gap: 12px; font-size: 13px; margin-top: 10px; }
+  @media (max-width: 520px) { .info-head { flex-direction: column; } .info-head img { width: 120px; } }
+  .hint { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 7px 10px; font-size: 13px; margin: 8px 0; }
+  .err { color: var(--bad); font-size: 13px; margin: 8px 0; }
+  .seasons { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-top: 8px; }
+  .season { display: flex; gap: 8px; align-items: center; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 9px; font-size: 13px; cursor: pointer; }
+  .season.off { opacity: .6; cursor: default; }
+  .season small { color: var(--muted); margin-left: auto; }
+  .results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
+  .result { display: flex; gap: 10px; align-items: center; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px; cursor: pointer; text-align: left; color: inherit; font: inherit; width: 100%; }
+  .result:hover { border-color: var(--muted); }
+  .result img { width: 40px; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: var(--bg); }
+  .result small { color: var(--muted); display: block; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel2);
+    border: 1px solid var(--border); padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s;
+    pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+  .toast.bad { color: var(--bad); }
+  @media (max-width: 600px) {
+    .wrap { padding: 14px 12px 50px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/" data-t>← Back to Silo</a>
+  <h1>Anime Season Manager</h1>
+  <p class="sub" id="sub" data-t>Data from AniList · sorted by popularity</p>
+  <div id="notices"></div>
+  <div class="finishbar" id="finishbar" hidden>
+    <button type="button" class="btn info" id="finishRun" data-t>Check Finish now</button>
+    <span class="finishmsg" id="finishMsg"></span>
+  </div>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="filters">
+    <div class="chips" id="formats"></div>
+    <input type="search" id="filter" placeholder="Filter by title or genre" aria-label="Filter by title or genre">
+    <label class="check"><input type="checkbox" id="missingOnly"> <span data-t>only missing titles</span></label>
+  </div>
+  <div id="grid" class="grid"><div class="loading" data-t>Loading seasons …</div></div>
+</div>
+
+<dialog class="dlg" id="dlg"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+  // The page is written in English; browsers set to German get this list. A
+  // text that is not in it stays English.
+  const DE = {
+    "Sonarr or Radarr has an API key but no address in the plugin settings, so it is not used.": "Für Sonarr oder Radarr ist in den Plugin-Einstellungen ein API-Schlüssel, aber keine Adresse eingetragen. Die Verbindung wird deshalb nicht genutzt.",
+    "A check is already running.": "Die Prüfung läuft gerade schon.",
+    "About {0}": "Infos zu {0}",
+    "Airing": "Läuft",
+    "All": "Alle",
+    "All known seasons are already available or requested.": "Alle bekannten Staffeln sind schon vorhanden oder angefragt.",
+    "All seasons are already available or requested.": "Alle Staffeln sind schon vorhanden oder angefragt.",
+    "Already available. Click to check for newer seasons.": "Schon vorhanden. Klicken, um neuere Staffeln zu prüfen.",
+    "Already in the library.": "Schon in der Bibliothek.",
+    "Already requested.": "Schon angefragt.",
+    "AniList cannot be reached right now.": "AniList ist gerade nicht erreichbar.",
+    "Approved": "Genehmigt",
+    "Available": "Vorhanden",
+    "Available · Seasons": "Vorhanden · Staffeln",
+    "Cancel": "Abbrechen",
+    "Cancelled": "Abgebrochen",
+    "Cannot be requested.": "Kann nicht angefragt werden.",
+    "Check Finish now": "Finish jetzt prüfen",
+    "Check failed: ": "Prüfung fehlgeschlagen: ",
+    "Checking now …": "Prüfe …",
+    "Checking …": "Wird geprüft …",
+    "Close": "Schließen",
+    "Data from AniList · sorted by popularity": "Daten von AniList · nach Beliebtheit sortiert",
+    "Downloading": "Wird geladen",
+    "Episodes": "Folgen",
+    "Error {0}": "Fehler {0}",
+    "Film": "Film",
+    "Films": "Filme",
+    "Filter by title or genre": "Titel oder Genre filtern",
+    "Finished": "Abgeschlossen",
+    "Hello {0}": "Hallo {0}",
+    "In library": "Serie da",
+    "Invalid parameters.": "Ungültige Angaben.",
+    "Invalid request.": "Ungültige Anfrage.",
+    "Invalid search.": "Ungültige Suche.",
+    "Invalid season.": "Ungültige Staffel.",
+    "It is not known which season this is. Please pick the right one.": "Welche Staffel das ist, ist unbekannt. Bitte die passende Staffel wählen.",
+    "JSON expected.": "Erwartet JSON.",
+    "Loading details from Silo …": "Lade Angaben aus Silo …",
+    "Loading failed: {0}": "Laden fehlgeschlagen: {0}",
+    "Loading seasons …": "Lade Seasons …",
+    "Music": "Musik",
+    "No Silo API key is set.": "Kein Silo-API-Schlüssel eingetragen.",
+    "No anime for this season yet.": "Noch keine Anime für diese Season.",
+    "No description available.": "Keine Beschreibung vorhanden.",
+    "No profile selected. Please choose a profile in Silo and open the page again.": "Kein Profil gewählt. Bitte in Silo ein Profil wählen und die Seite neu öffnen.",
+    "Not found.": "Nicht gefunden.",
+    "Not listed": "Nicht gelistet",
+    "Not listed yet": "Noch nicht gelistet",
+    "Not yet released": "Noch nicht erschienen",
+    "Nothing found. Try another title (e.g. romaji).": "Nichts gefunden. Anderen Titel versuchen (z. B. Romaji).",
+    "Nothing matches this filter.": "Keine Treffer für diesen Filter.",
+    "On hiatus": "Pausiert",
+    "Only the account the API key belongs to may start the check.": "Nur das Konto des API-Schlüssels darf die Prüfung starten.",
+    "Open on AniList": "Auf AniList öffnen",
+    "Partly there": "Teilweise da",
+    "Please pick at least one season.": "Bitte mindestens eine Staffel wählen.",
+    "Please sign in to Silo.": "Bitte bei Silo anmelden.",
+    "Queued": "In Warteschlange",
+    "Request": "Anfragen",
+    "Request limit reached.": "Anfrage-Limit erreicht.",
+    "Request sent, Silo is still processing it.": "Anfrage gesendet, Silo verarbeitet sie noch.",
+    "Requested": "Angefragt",
+    "Requests are not set up yet: an admin has to enter a Silo API key in the plugin settings.": "Anfragen sind noch nicht eingerichtet: Ein Admin muss in den Plugin-Einstellungen einen Silo-API-Schlüssel eintragen.",
+    "Requests from this page only work for profiles of the account the API key belongs to.": "Anfragen über diese Seite gehen nur für Profile des Kontos, dem der API-Schlüssel gehört.",
+    "Requests from this page only work for the account the API key belongs to.": "Anfragen über diese Seite gehen nur für das Konto, dem der API-Schlüssel gehört.",
+    "Score": "Bewertung",
+    "Search": "Suchen",
+    "Search & request": "Suchen & anfragen",
+    "Search TMDB": "Bei TMDB suchen",
+    "Search term": "Suchbegriff",
+    "Searching …": "Suche …",
+    "Season {0}": "Staffel {0}",
+    "Seasons (TMDB numbering):": "Staffeln (TMDB-Zählung):",
+    "Sending …": "Sende …",
+    "Series": "Serie",
+    "Short": "Kurz",
+    "Shorts": "Kurzfolgen",
+    "Show details": "Infos anzeigen",
+    "Silo cannot be reached right now.": "Silo ist gerade nicht erreichbar.",
+    "Silo knows no seasons of this series yet. The whole series will be requested.": "Silo kennt für diese Serie noch keine Staffeln. Es wird die ganze Serie angefragt.",
+    "Silo rejected the API key or cannot be reached (the key must be allowed to read its own account and profiles).": "Silo hat den API-Schlüssel abgelehnt oder ist nicht erreichbar (der Schlüssel muss das eigene Konto und die Profile lesen dürfen).",
+    "Silo rejected the API key.": "Silo hat den API-Schlüssel abgelehnt.",
+    "Silo rejected the request.": "Silo hat die Anfrage abgelehnt.",
+    "TMDB does not list this title yet, so it cannot be requested. Checked again every 12 hours. Click to search yourself.": "TMDB führt diesen Titel noch nicht, deshalb kann er noch nicht angefragt werden. Wird alle 12 Stunden erneut geprüft. Klicken, um selbst zu suchen.",
+    "TMDB does not list “{0}” yet, neither as a new season nor as a title of its own. Below are only the known seasons of the main series. Checked again every 12 hours.": "TMDB führt „{0}“ noch nicht: weder als neue Staffel noch als eigenen Titel. Unten stehen nur die bekannten Staffeln der Hauptserie. Wird alle 12 Stunden erneut geprüft.",
+    "TMDB has no season {0} yet. Pick the right season, or try again later.": "Staffel {0} gibt es bei TMDB noch nicht. Ggf. die passende Staffel wählen oder später erneut versuchen.",
+    "The Finish module is switched off.": "Das Finish-Modul ist ausgeschaltet.",
+    "The check is still running; the result will be in the plugin log.": "Prüfung läuft noch, Ergebnis steht im Plugin-Log.",
+    "The mapping list (AniList → TMDB) cannot be reached right now; requests only work through the search.": "Die Zuordnungsliste (AniList → TMDB) ist gerade nicht erreichbar; Anfragen gehen nur über die Suche.",
+    "The season is estimated from the previous one. Please check.": "Die Staffel ist aus der Vorgänger-Staffel geschätzt. Bitte prüfen.",
+    "The season page is switched off in the plugin settings.": "Die Season-Seite ist in den Plugin-Einstellungen ausgeschaltet.",
+    "The season page is switched off.": "Die Season-Seite ist ausgeschaltet.",
+    "The series is known, but TMDB does not list this title yet, neither as a new season nor as its own entry. Click for the season list.": "Die Serie ist bekannt, aber TMDB führt diesen Titel noch nicht: weder als neue Staffel noch als eigenen Eintrag. Klicken für die Staffelliste.",
+    "There is no match for “{0}” yet. Pick the right entry.": "Für „{0}“ gibt es noch keine Zuordnung. Passenden Eintrag wählen.",
+    "This is probably a special (season 0 on TMDB, which cannot be requested). Only request it if a matching season is listed below.": "Dies ist vermutlich ein Special (bei TMDB Staffel 0, nicht anfragbar). Nur anfragen, wenn eine passende Staffel unten steht.",
+    "This profile may not make requests.": "Dieses Profil darf nicht anfragen.",
+    "available": "vorhanden",
+    "complete, but not in Silo's catalog": "fertig, aber nicht in Silos Katalog",
+    "current": "aktuell",
+    "moved": "verschoben",
+    "next": "nächste",
+    "only missing titles": "nur nicht vorhandene",
+    "partly": "teilweise",
+    "requested": "angefragt",
+    "taken out by hand, stays out": "selbst herausgenommen, bleibt draußen",
+    "{0} added, {1} removed, {2} skipped": "{0} neu, {1} herausgenommen, {2} übersprungen",
+    "{0} ep.": "{0} F.",
+    "{0} episodes": "{0} Folgen",
+    "← Back to Silo": "← Zurück zu Silo"
+  };
+  const LOCALE = navigator.language || "en";
+  const GERMAN = LOCALE.toLowerCase().startsWith("de");
+  function t(text, ...values) {
+    const s = GERMAN && Object.hasOwn(DE, text) ? DE[text] : text;
+    return s.replace(/\{(\d)\}/g, (_, i) => String(values[i]));
+  }
+  const SEASON_DE = { Spring: "Frühling", Summer: "Sommer", Fall: "Herbst" };
+  const seasonLabel = label => GERMAN ? label.replace(/^\w+/, n => SEASON_DE[n] || n) : label;
+  // A Finish note reads "<title>: <what happened>".
+  function note(text) {
+    const i = text.lastIndexOf(": ");
+    return i < 0 ? text : text.slice(0, i + 2) + t(text.slice(i + 2));
+  }
+  document.documentElement.lang = GERMAN ? "de" : "en";
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.textContent);
+  for (const name of ["placeholder", "aria-label"]) {
+    const input = document.getElementById("filter");
+    input.setAttribute(name, t(input.getAttribute(name)));
+  }
+
+  const TMDB_IMG = "https://image.tmdb.org/t/p/";
+  // API calls go below the plugin's base path, whether the page URL ends in
+  // a slash or not.
+  const BASE = (() => {
+    const m = location.pathname.match(/^(.*\/plugin-content\/plugins\/[^/]+)/);
+    return m ? m[1] + "/" : "./";
+  })();
+  const FORMATS = [
+    { key: "all", label: t("All"), test: () => true },
+    { key: "tv", label: "TV", test: f => f === "TV" },
+    { key: "ona", label: "ONA", test: f => f === "ONA" || f === "OVA" || f === "SPECIAL" },
+    { key: "movie", label: t("Films"), test: f => f === "MOVIE" },
+    { key: "short", label: t("Shorts"), test: f => f === "TV_SHORT" },
+  ];
+  const FORMAT_LABEL = { TV: "TV", TV_SHORT: t("Short"), MOVIE: "Film", ONA: "ONA", OVA: "OVA", SPECIAL: "Special", MUSIC: t("Music") };
+  const STATE_LABEL = {
+    pending: t("Requested"), approved: t("Approved"), processing: t("Downloading"), queued: t("Queued"),
+    downloading: t("Downloading"), partially_available: t("Partly there"), in_sonarr: "In Sonarr", in_radarr: "In Radarr", available: t("Available"), completed: t("Available"),
+  };
+  const REASON_LABEL = {
+    already_requested: t("Already requested."), available: t("Already in the library."),
+    already_available: t("Already in the library."), not_allowed: t("This profile may not make requests."),
+    limit_reached: t("Request limit reached."), quota_exceeded: t("Request limit reached."),
+  };
+  const state = { data: null, season: "current", format: "all", filter: "", missingOnly: false };
+  const $ = id => document.getElementById(id);
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of children.flat()) {
+      if (c === null || c === undefined || c === false) continue;
+      node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
+  let toastTimer;
+  function toast(text, bad) {
+    const t = $("toast");
+    t.textContent = text;
+    t.className = "toast show" + (bad ? " bad" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = "toast"; }, 4500);
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, Object.assign({ credentials: "same-origin", headers: { Accept: "application/json" } }, options));
+    let body = null;
+    try { body = await res.json(); } catch (_) { /* empty */ }
+    if (!res.ok) {
+      const msg = (body && (body.error || body.detail || body.title)) || (t("Error {0}", res.status));
+      throw new Error(t(msg));
+    }
+    return body;
+  }
+
+  function formatDate(s) {
+    if (!s) return "";
+    const [y, m, d] = s.split("-").map(Number);
+    if (d) return new Date(y, m - 1, d).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+    return new Date(y, m - 1, 1).toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
+  }
+
+  function currentSeason() {
+    return state.data && state.data.seasons.find(s => s.key === state.season);
+  }
+
+  function renderTabs() {
+    const tabs = $("tabs");
+    tabs.replaceChildren(...state.data.seasons.map(s => el("button", {
+      class: "tab", role: "tab", "aria-selected": String(s.key === state.season),
+      onclick: () => { state.season = s.key; renderTabs(); renderGrid(); },
+    }, seasonLabel(s.label), el("small", {}, s.key === "current" ? t("current") : t("next")))));
+  }
+
+  function renderFormats() {
+    $("formats").replaceChildren(...FORMATS.map(f => el("button", {
+      class: "chip", "aria-pressed": String(f.key === state.format),
+      onclick: () => { state.format = f.key; renderFormats(); renderGrid(); },
+    }, f.label)));
+  }
+
+  function matches(item) {
+    const fmt = FORMATS.find(f => f.key === state.format);
+    if (fmt && !fmt.test(item.format)) return false;
+    if (state.missingOnly && (item.in_library && (!item.target || item.target.media_type === "movie" || item.target.season <= 1))) return false;
+    if (state.missingOnly && item.requested) return false;
+    if (state.filter) {
+      const hay = [item.title, item.title_romaji, ...(item.genres || []), item.studio].join(" ").toLowerCase();
+      if (!hay.includes(state.filter)) return false;
+    }
+    return true;
+  }
+
+  function buttonFor(item) {
+    if (!state.data.can_request) return null;
+    if (item.requested) {
+      return el("button", { class: "btn secondary", disabled: true }, STATE_LABEL[item.requested] || t("Requested"));
+    }
+    if (!item.target && item.lookup === "searching") {
+      return el("button", { class: "btn secondary", disabled: true }, t("Checking …"));
+    }
+    if (item.target && item.lookup === "unlisted") {
+      return el("button", { class: "btn secondary", title: t("The series is known, but TMDB does not list this title yet, neither as a new season nor as its own entry. Click for the season list."),
+        onclick: () => openDetail(item, item.target) }, t("Not listed yet"));
+    }
+    if (!item.target && item.lookup === "unlisted") {
+      // Grey, but the search by hand stays possible.
+      return el("button", { class: "btn secondary", title: t("TMDB does not list this title yet, so it cannot be requested. Checked again every 12 hours. Click to search yourself."),
+        onclick: () => openSearch(item) }, t("Not listed yet"));
+    }
+    if (!item.target) {
+      return el("button", { class: "btn info", onclick: () => openSearch(item) }, t("Search & request"));
+    }
+    if (item.in_library && item.target.media_type === "movie") {
+      return el("button", { class: "btn secondary", disabled: true }, t("Available"));
+    }
+    if (item.in_library) {
+      // Already in the library: grey, but still opens the season list for
+      // a newer season.
+      return el("button", { class: "btn secondary", title: t("Already available. Click to check for newer seasons."),
+        onclick: () => openDetail(item, item.target) }, t("Available · Seasons"));
+    }
+    return el("button", { class: "btn", onclick: () => openDetail(item, item.target) }, t("Request"));
+  }
+
+  function badgesFor(item) {
+    const badges = [el("span", { class: "badge" }, FORMAT_LABEL[item.format] || item.format || "?")];
+    if (item.in_library) badges.push(el("span", { class: "badge ok" }, item.target && item.target.media_type === "series" ? t("In library") : t("Available")));
+    if (item.requested) badges.push(el("span", { class: "badge req" }, STATE_LABEL[item.requested] || t("Requested")));
+    if (!item.requested && item.lookup === "unlisted") badges.push(el("span", { class: "badge unlisted" }, t("Not listed")));
+    if (item.score) badges.push(el("span", { class: "badge score" }, item.score + "%"));
+    return badges;
+  }
+
+  const STATUS_LABEL = { FINISHED: t("Finished"), RELEASING: t("Airing"), NOT_YET_RELEASED: t("Not yet released"),
+    CANCELLED: t("Cancelled"), HIATUS: t("On hiatus") };
+
+  function openInfo(item) {
+    const facts = [];
+    const fact = (k, v) => { if (v) facts.push(el("dt", {}, k), el("dd", {}, v)); };
+    fact("Format", FORMAT_LABEL[item.format] || item.format);
+    fact("Status", STATUS_LABEL[item.status] || item.status);
+    fact("Start", formatDate(item.start));
+    fact(t("Episodes"), item.episodes ? String(item.episodes) : "");
+    fact("Studio", item.studio);
+    fact(t("Score"), item.score ? item.score + " %" : "");
+    fact("Genres", (item.genres || []).join(" · "));
+    const links = [];
+    if (item.site_url) links.push(el("a", { href: item.site_url, target: "_blank", rel: "noopener noreferrer" }, "AniList"));
+    if (item.mal_id) links.push(el("a", { href: "https://myanimelist.net/anime/" + encodeURIComponent(item.mal_id), target: "_blank", rel: "noopener noreferrer" }, "MyAnimeList"));
+    if (/^https?:\/\//i.test(item.arr_url || "")) links.push(el("a", { href: item.arr_url, target: "_blank", rel: "noopener noreferrer" }, item.arr_name));
+    const head = el("div", { class: "info-head" },
+      item.cover ? el("img", { src: item.cover, alt: "", referrerpolicy: "no-referrer" }) : null,
+      el("div", {},
+        el("h2", {}, item.title),
+        item.title_romaji ? el("div", { class: "romaji" }, item.title_romaji) : null,
+        item.title_native ? el("div", { class: "romaji" }, item.title_native) : null,
+        el("div", { class: "badges" }, badgesFor(item)),
+        facts.length ? el("dl", { class: "info-facts" }, facts) : null,
+        links.length ? el("div", { class: "info-links" }, links) : null));
+    const body = el("div", { class: "dlg-body" },
+      el("p", { class: "info-desc" }, item.description || t("No description available.")));
+    const action = buttonFor(item);
+    const foot = el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close")), action);
+    openDialog(head, body, foot);
+  }
+
+  function card(item) {
+    const badges = badgesFor(item);
+    const metaParts = [item.studio, formatDate(item.start), item.episodes ? t("{0} episodes", item.episodes) : ""].filter(Boolean);
+    return el("article", { class: "card", style: item.color ? "border-top: 3px solid " + item.color.replace(/[^#0-9a-fA-F]/g, "") : null },
+      el("button", { class: "poster", type: "button", title: t("Show details"), "aria-label": t("About {0}", item.title), onclick: () => openInfo(item) },
+        item.cover ? el("img", { src: item.cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null,
+        el("div", { class: "badges" }, badges)),
+      el("div", { class: "body" },
+        el("div", { class: "title clamp2", title: item.title }, item.site_url
+          ? el("a", { href: item.site_url, target: "_blank", rel: "noopener noreferrer", title: t("Open on AniList") }, item.title)
+          : item.title),
+        item.title_romaji ? el("div", { class: "romaji clamp1" }, item.title_romaji) : null,
+        item.genres && item.genres.length ? el("div", { class: "genres clamp1" }, item.genres.slice(0, 3).join(" · ")) : null,
+        metaParts.length ? el("div", { class: "meta clamp2" }, metaParts.join(" · ")) : null,
+        el("div", { class: "spacer" }),
+        buttonFor(item)));
+  }
+
+  function renderGrid() {
+    const season = currentSeason();
+    const items = season ? season.items.filter(matches) : [];
+    const grid = $("grid");
+    if (!items.length) {
+      grid.replaceChildren(el("div", { class: "empty" }, season && season.items.length ? t("Nothing matches this filter.") : t("No anime for this season yet.")));
+      return;
+    }
+    grid.replaceChildren(...items.map(card));
+  }
+
+  // ---------- dialogs ----------
+  const dlg = $("dlg");
+  function openDialog(...children) {
+    dlg.replaceChildren(...children);
+    if (!dlg.open) dlg.showModal();
+  }
+  function closeDialog() { dlg.close(); }
+  dlg.addEventListener("click", e => { if (e.target === dlg) closeDialog(); });
+
+  function loadingDialog(text) {
+    openDialog(el("div", { class: "dlg-body", style: "padding:24px" }, text));
+  }
+
+  function errorDialog(text) {
+    openDialog(el("div", { class: "dlg-body", style: "padding-top:18px" }, el("div", { class: "err" }, text)),
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close"))));
+  }
+
+  async function openDetail(item, target) {
+    loadingDialog(t("Loading details from Silo …"));
+    let detail;
+    try {
+      detail = await api(BASE + "api/detail?media_type=" + encodeURIComponent(target.media_type) + "&tmdb_id=" + encodeURIComponent(target.tmdb_id));
+    } catch (e) {
+      errorDialog(e.message);
+      return;
+    }
+    const title = detail.title || item.title;
+    const year = (detail.release_date || detail.first_air_date || "").slice(0, 4);
+    const req = detail.request || {};
+    const head = el("div", { class: "dlg-head" },
+      detail.poster_path ? el("img", { src: TMDB_IMG + "w185" + detail.poster_path, alt: "", referrerpolicy: "no-referrer" }) : null,
+      el("div", {},
+        el("h2", {}, title, year ? " (" + year + ")" : ""),
+        el("div", { class: "romaji" }, "AniList: " + item.title),
+        detail.overview ? el("p", { class: "overview" }, detail.overview) : null));
+    const body = el("div", { class: "dlg-body" });
+    const errBox = el("div", { class: "err", hidden: true });
+    const submit = el("button", { class: "btn" }, t("Request"));
+    const foot = el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), submit);
+    let selected = () => [];
+
+    if (req.requestable === false && target.media_type === "movie") {
+      body.append(el("div", { class: "hint" }, REASON_LABEL[req.reason] || t(req.reason || "") || (detail.availability === "available" ? t("Already in the library.") : t("Cannot be requested."))));
+      submit.disabled = true;
+    } else if (target.media_type === "series") {
+      const seasons = (detail.seasons || []).filter(s => s.season_number > 0);
+      const unlisted = item.lookup === "unlisted";
+      if (unlisted) {
+        body.append(el("div", { class: "hint" }, t("TMDB does not list “{0}” yet, neither as a new season nor as a title of its own. Below are only the known seasons of the main series. Checked again every 12 hours.", item.title)));
+      } else if (target.guessed && target.season) {
+        body.append(el("div", { class: "hint" }, t("The season is estimated from the previous one. Please check.")));
+      } else if (!target.season && target.source !== "search") {
+        body.append(el("div", { class: "hint" }, ["OVA", "ONA", "SPECIAL"].includes(item.format)
+          ? t("This is probably a special (season 0 on TMDB, which cannot be requested). Only request it if a matching season is listed below.")
+          : t("It is not known which season this is. Please pick the right one.")));
+      }
+      if (!seasons.length) {
+        body.append(el("div", { class: "hint" }, t("Silo knows no seasons of this series yet. The whole series will be requested.")));
+      } else {
+        const free = s => s.availability !== "available" && !s.requested;
+        // Only a known season is preselected; otherwise the user picks.
+        const preselect = target.season ? seasons.find(s => s.season_number === target.season && free(s)) : null;
+        const boxes = [];
+        const list = el("div", { class: "seasons" }, seasons.map(s => {
+          const isFree = free(s);
+          const box = el("input", { type: "checkbox", value: String(s.season_number), disabled: !isFree,
+            checked: !!(preselect && preselect.season_number === s.season_number) });
+          if (isFree) boxes.push(box);
+          const status = s.availability === "available" ? t("available") : s.availability === "partial" ? t("partly") : s.requested ? t("requested") : (s.episode_count ? t("{0} ep.", s.episode_count) : "");
+          return el("label", { class: "season" + (isFree ? "" : " off") }, box, s.name || t("Season {0}", s.season_number), el("small", {}, status));
+        }));
+        body.append(el("div", { class: "meta" }, t("Seasons (TMDB numbering):")), list);
+        if (!unlisted && target.season && !seasons.some(s => s.season_number === target.season)) {
+          body.append(el("div", { class: "hint" }, t("TMDB has no season {0} yet. Pick the right season, or try again later.", target.season)));
+        }
+        selected = () => boxes.filter(b => b.checked).map(b => Number(b.value));
+        if (!boxes.length) {
+          body.append(el("div", { class: "hint" }, unlisted ? t("All known seasons are already available or requested.") : t("All seasons are already available or requested.")));
+          submit.disabled = true;
+        }
+      }
+    }
+    body.append(errBox);
+
+    submit.addEventListener("click", async () => {
+      const seasons = selected();
+      if (target.media_type === "series" && (detail.seasons || []).some(s => s.season_number > 0) && !seasons.length) {
+        errBox.hidden = false; errBox.textContent = t("Please pick at least one season.");
+        return;
+      }
+      submit.disabled = true; submit.textContent = t("Sending …"); errBox.hidden = true;
+      try {
+        const answer = await api(BASE + "api/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            media_type: target.media_type, tmdb_id: target.tmdb_id, title,
+            year: Number(year) || 0, poster_path: detail.poster_path || "", seasons,
+          }),
+        });
+        closeDialog();
+        toast((answer && answer.message ? t(answer.message) + " " : t("Requested") + ": ") + title + (seasons.length ? " (" + t("Season {0}", seasons.join(", ")) + ")" : ""));
+        item.requested = "pending";
+        if (!item.target) item.target = target;
+        renderGrid();
+      } catch (e) {
+        errBox.hidden = false; errBox.textContent = e.message;
+        submit.disabled = false; submit.textContent = t("Request");
+      }
+    });
+    openDialog(head, body, foot);
+  }
+
+  function openSearch(item) {
+    const input = el("input", { type: "text", value: item.title, "aria-label": t("Search term") });
+    const kind = item.format === "MOVIE" ? "movie" : "series";
+    const results = el("div", { class: "results" });
+    const run = async () => {
+      const q = input.value.trim();
+      if (!q) return;
+      results.replaceChildren(el("div", { class: "meta" }, t("Searching …")));
+      try {
+        const page = await api(BASE + "api/search?q=" + encodeURIComponent(q) + "&media_type=" + kind);
+        const list = (page && page.results) || [];
+        if (!list.length) { results.replaceChildren(el("div", { class: "meta" }, t("Nothing found. Try another title (e.g. romaji)."))); return; }
+        results.replaceChildren(...list.slice(0, 12).map(r => el("button", {
+          class: "result", type: "button",
+          onclick: () => openDetail(item, { media_type: r.media_type === "movie" ? "movie" : "series", tmdb_id: r.tmdb_id, season: 0, guessed: false, source: "search" }),
+        },
+          r.poster_path ? el("img", { src: TMDB_IMG + "w92" + r.poster_path, alt: "", referrerpolicy: "no-referrer" }) : el("img", { alt: "" }),
+          el("div", {}, r.title, " ", r.year ? "(" + r.year + ")" : "",
+            el("small", {}, (r.media_type === "movie" ? t("Film") : t("Series")) + (r.availability === "available" ? " · " + t("available") : "")))))) ;
+      } catch (e) {
+        results.replaceChildren(el("div", { class: "err" }, e.message));
+      }
+    };
+    input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+    openDialog(
+      el("div", { class: "dlg-head" }, el("div", {},
+        el("h2", {}, t("Search TMDB")),
+        el("div", { class: "romaji" }, t("There is no match for “{0}” yet. Pick the right entry.", item.title)))),
+      el("div", { class: "dlg-body" },
+        el("div", { style: "display:flex;gap:8px" }, input, el("button", { class: "btn", style: "width:auto;margin:0", onclick: run }, t("Search"))),
+        item.title_romaji ? el("div", { class: "meta", style: "margin-top:6px" }, "Romaji: ",
+          el("a", { href: "#", onclick: e => { e.preventDefault(); input.value = item.title_romaji; run(); } }, item.title_romaji)) : null,
+        results),
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close"))));
+    run();
+  }
+
+  // ---------- start ----------
+  $("filter").addEventListener("input", e => { state.filter = e.target.value.trim().toLowerCase(); renderGrid(); });
+  $("missingOnly").addEventListener("change", e => { state.missingOnly = e.target.checked; renderGrid(); });
+
+  // Titles the list does not know yet are looked up in the background; ask
+  // again until that is done, but never redraw under an open dialog.
+  let polls = 0;
+  function pollLater() {
+    if (!state.data || !state.data.resolving || polls >= 60) return;
+    setTimeout(async () => {
+      if (dlg.open || document.hidden) { pollLater(); return; }
+      polls++;
+      try {
+        const data = await api(BASE + "api/seasons");
+        if (!dlg.open && !data.disabled) {
+          // A request sent meanwhile may not be in this answer yet.
+          const sent = new Set(state.data.seasons.flatMap(s => s.items).filter(i => i.requested === "pending").map(i => i.anilist_id));
+          for (const s of data.seasons) for (const i of s.items) if (!i.requested && sent.has(i.anilist_id)) i.requested = "pending";
+          state.data = data;
+          renderGrid();
+        }
+      } catch (_) { /* next round */ }
+      pollLater();
+    }, 3000);
+  }
+
+  async function load() {
+    try {
+      state.data = await api(BASE + "api/seasons");
+    } catch (e) {
+      $("grid").replaceChildren(el("div", { class: "empty" }, t("Loading failed: {0}", e.message)));
+      return;
+    }
+    $("finishbar").hidden = !state.data.finish_enabled;
+    if (state.data.disabled) {
+      $("notices").replaceChildren(el("div", { class: "notice" }, t("The season page is switched off in the plugin settings.")));
+      for (const id of ["tabs", "grid"]) $(id).replaceChildren();
+      document.querySelector(".filters").style.display = "none";
+      return;
+    }
+    const notices = [];
+    for (const w of state.data.warnings || []) notices.push(el("div", { class: "notice" }, t(w)));
+    if (!state.data.can_request && state.data.request_reason) notices.push(el("div", { class: "notice" }, t(state.data.request_reason)));
+    $("notices").replaceChildren(...notices);
+    if (state.data.viewer) $("sub").textContent = t("Hello {0}", state.data.viewer) + " · " + t("Data from AniList · sorted by popularity");
+    renderTabs();
+    renderFormats();
+    renderGrid();
+    pollLater();
+  }
+  $("finishRun").addEventListener("click", async () => {
+    const btn = $("finishRun");
+    btn.disabled = true;
+    $("finishMsg").textContent = t("Checking now …");
+    try {
+      const r = await api(BASE + "api/finish-run", { method: "POST", headers: { Accept: "application/json" } });
+      if (r.state === "running") {
+        $("finishMsg").textContent = t(r.message);
+      } else {
+        $("finishMsg").textContent = t("{0} added, {1} removed, {2} skipped", r.added || 0, r.removed || 0, r.skipped || 0);
+        $("finishMsg").title = (r.notes || []).map(note).join("\n");
+      }
+    } catch (e) {
+      $("finishMsg").textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>
