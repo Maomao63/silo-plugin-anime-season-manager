@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "maomao63.anime-season",
-        "version": "0.8.0",
+        "version": "0.8.1",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -167,19 +167,19 @@
         }
       },
       "repo_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
-      "checksums_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.0/checksums.txt",
-      "bundle_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.0/plugin.sigstore.json",
+      "checksums_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.1/checksums.txt",
+      "bundle_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.1/plugin.sigstore.json",
       "binaries": {
         "linux/amd64": {
-          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.0/plugin-linux-amd64",
-          "checksum": "b6ee91b1b3b1bf025f3ff9d0292417ac90005320a5997461d4598b735298dcec"
+          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.1/plugin-linux-amd64",
+          "checksum": "3b960b58b9c429b2375f70e90c22c9f28e37f2f0434104b887e705d08c6f0025"
         },
         "linux/arm64": {
-          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.0/plugin-linux-arm64",
-          "checksum": "57b5914993e45fa6d234db76788eb4c441275233051ec6340cf608f6b34b3596"
+          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.8.1/plugin-linux-arm64",
+          "checksum": "b05b083be1c0bdc8dc53087193e3aeb7eddbf1d4af17ca9698ea96c94933062e"
         }
       },
-      "tag": "v0.8.0"
+      "tag": "v0.8.1"
     }
   ]
 }
