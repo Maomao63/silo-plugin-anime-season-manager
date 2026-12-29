@@ -29,7 +29,7 @@ You need a Silo server on Linux (amd64 or arm64) and an admin account.
 
 New versions then arrive through Silo. Under **Updates** on the plugin's page you choose between *Update automatically*, *Ask before updating* and *Don't check for updates*.
 
-If you installed the plugin from a file before, install it once from the catalog. Files alone never update themselves; your settings are kept.
+If you installed the plugin from a file before, Silo offers no update and no **Install** button for it. Note your settings, uninstall the plugin, and install it from the catalog. Uninstalling deletes its settings, including the API keys.
 
 ## Setup
 
