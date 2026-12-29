@@ -2,10 +2,6 @@
 
 A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the current and the next anime season, tells you what you already have, and lets you request the rest.
 
-![Season overview](docs/images/overview.png)
-
-*All pictures use invented titles and drawn covers.*
-
 ## Features
 
 - **Season overview:** the current and the next season from AniList, most popular first, with cover, genres, studio, start date, episode count and score.
@@ -16,10 +12,6 @@ A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the c
 - **Direct links** to AniList, MyAnimeList, and the title's page in Sonarr or Radarr.
 - **Season-Finish (optional):** collects anime that have finished and are complete in Sonarr in a collection such as "Fall 2026-Finish".
 - **English and German:** the page follows the language of the browser.
-
-| Details | Request |
-| --- | --- |
-| ![Details dialog](docs/images/details.png) | ![Request dialog](docs/images/request.png) |
 
 ## Installation
 
