@@ -42,7 +42,7 @@ func TestChooseProfileAndFolder(t *testing.T) {
 	if _, out = adminCall(t, s, "GET", "", ""); out["profile"] != "Anime Japanese" {
 		t.Fatalf("not kept: %v", out)
 	}
-	call(t, s, "POST", "/api/request", meraBody)
+	call(t, s, "POST", "/api/series", meraDirect)
 	var got struct {
 		QualityProfileID int `json:"qualityProfileId"`
 	}

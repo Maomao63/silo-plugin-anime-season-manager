@@ -13,25 +13,29 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/Maomao63/silo-plugin-anime-season-manager/silo"
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 )
 
 // requestFixture is a Silo, an AniList and a Sonarr whose answers a test sets.
 type requestFixture struct {
-	mu       sync.Mutex
-	detail   string // Silo's detail document of TMDB title 77
-	answer   string // Silo's answer to a request
-	mine     string // the account's requests
-	library  string // Sonarr's series
-	lookup   string // Sonarr's search
-	addCode  int
-	addBody  string
-	creates  []string // bodies Silo got
-	adds     []string // bodies Sonarr got
-	episodes string   // Sonarr's episodes of series 9
-	updates  []string // changed series Sonarr got
-	putCode  int
-	hold     chan struct{} // when set, Silo's answer waits for it
+	mu          sync.Mutex
+	detail      string // Silo's detail document of TMDB title 77
+	answer      string // Silo's answer to a request
+	mine        string // the account's requests
+	library     string // Sonarr's series
+	lookup      string // Sonarr's search
+	addCode     int
+	addBody     string
+	creates     []string // bodies Silo got
+	adds        []string // bodies Sonarr got
+	episodes    string   // Sonarr's episodes of series 9
+	updates     []string // changed series Sonarr got
+	putCode     int
+	commands    []string // searches Sonarr got
+	commandCode int
+	episodeOff  []string      // single episodes switched off
+	hold        chan struct{} // when set, Silo's answer waits for it
 }
 
 const (
@@ -51,14 +55,16 @@ func detailDoc(genres, tvdb string) string {
 func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) {
 	t.Helper()
 	f := &requestFixture{
-		detail:  detailDoc(`[]`, `null`),
-		answer:  `{"id":"1","state":"processing","outcome":"active","is_anime":true}`,
-		mine:    `{"items":[],"page":{}}`,
-		library: `[]`,
-		lookup:  meraLookup,
-		addCode: http.StatusCreated,
-		putCode: http.StatusAccepted,
-		addBody: `{"id":9,"tvdbId":486194,"title":"Mera × Death: The Strange Love Between Me and the Reaper","titleSlug":"486194"}`,
+		detail:      detailDoc(`[]`, `null`),
+		answer:      `{"id":"1","state":"processing","outcome":"active","is_anime":true}`,
+		mine:        `{"items":[],"page":{}}`,
+		library:     `[]`,
+		lookup:      meraLookup,
+		addCode:     http.StatusCreated,
+		putCode:     http.StatusAccepted,
+		commandCode: http.StatusCreated,
+		episodes:    `[]`,
+		addBody:     `{"id":9,"tvdbId":486194,"title":"Mera × Death: The Strange Love Between Me and the Reaper","titleSlug":"486194"}`,
 	}
 	siloSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -121,6 +127,12 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		case "PUT /api/v3/series/9":
 			f.updates = append(f.updates, string(body))
 			w.WriteHeader(f.putCode)
+		case "PUT /api/v3/episode/monitor":
+			f.episodeOff = append(f.episodeOff, string(body))
+			w.WriteHeader(http.StatusAccepted)
+		case "POST /api/v3/command":
+			f.commands = append(f.commands, string(body))
+			w.WriteHeader(f.commandCode)
 		case "GET /api/v3/qualityprofile":
 			_, _ = w.Write([]byte(`[{"id":20,"name":"Anime HD"},{"id":22,"name":"Anime Japanese"}]`))
 		case "GET /api/v3/rootfolder":
@@ -205,66 +217,13 @@ func TestMissingTVDBIDIsSentAlong(t *testing.T) {
 }
 
 func TestCompleteTitleGoesToSiloUnchanged(t *testing.T) {
-	s, f := requestServer(t, addOn)
+	s, f := requestServer(t, nil)
 	f.detail = detailDoc(`["Animation"]`, `486194`)
 	if code, out := call(t, s, "POST", "/api/request", meraBody); code != http.StatusCreated {
 		t.Fatalf("%d %v", code, out)
 	}
 	if c, a := f.counts(); c != 1 || a != 0 || strings.Contains(f.creates[0], "tvdb_id") || len(f.updates) != 0 {
 		t.Fatalf("silo %v, sonarr %v %v", f.creates, f.adds, f.updates)
-	}
-}
-
-// Silo would not take it for anime: it goes to Sonarr, with or without a
-// TheTVDB number on TMDB.
-func TestNotAnimeIsAddedToSonarr(t *testing.T) {
-	for _, tvdb := range []string{`null`, `486194`} {
-		s, f := requestServer(t, addOn)
-		f.detail = detailDoc(`[]`, tvdb)
-		code, out := call(t, s, "POST", "/api/request", meraBody)
-		if code != http.StatusCreated || out["state"] != "in_sonarr" || !strings.HasSuffix(out["arr_url"].(string), "/series/486194") {
-			t.Fatalf("tvdb %s: %d %v", tvdb, code, out)
-		}
-		if c, a := f.counts(); c != 0 || a != 1 {
-			t.Fatalf("silo %v, sonarr %v", f.creates, f.adds)
-		}
-		var got struct {
-			TVDBID           int    `json:"tvdbId"`
-			QualityProfileID int    `json:"qualityProfileId"`
-			RootFolderPath   string `json:"rootFolderPath"`
-			SeriesType       string `json:"seriesType"`
-			SeasonFolder     bool   `json:"seasonFolder"`
-			Monitored        bool   `json:"monitored"`
-			MonitorNewItems  string `json:"monitorNewItems"`
-			Images           []any  `json:"images"`
-			Seasons          []struct {
-				SeasonNumber int  `json:"seasonNumber"`
-				Monitored    bool `json:"monitored"`
-			} `json:"seasons"`
-			AddOptions struct {
-				Monitor string `json:"monitor"`
-				Search  bool   `json:"searchForMissingEpisodes"`
-			} `json:"addOptions"`
-		}
-		if err := json.Unmarshal([]byte(f.adds[0]), &got); err != nil {
-			t.Fatal(err)
-		}
-		if got.TVDBID != 486194 || got.QualityProfileID != 20 || got.RootFolderPath != "/media/anime" || got.SeriesType != "standard" ||
-			!got.SeasonFolder || !got.Monitored || got.MonitorNewItems != "none" || len(got.Images) != 1 ||
-			got.AddOptions.Monitor != "skip" || !got.AddOptions.Search {
-			t.Errorf("added: %+v", got)
-		}
-		if len(got.Seasons) != 2 || got.Seasons[0].Monitored || !got.Seasons[1].Monitored {
-			t.Errorf("seasons: %+v", got.Seasons)
-		}
-	}
-}
-
-func TestSearchCanBeSwitchedOff(t *testing.T) {
-	s, f := requestServer(t, map[string]any{"enabled": true, "quality_profile": "Anime HD", "search": false})
-	call(t, s, "POST", "/api/request", meraBody)
-	if len(f.adds) != 1 || !strings.Contains(f.adds[0], `"searchForMissingEpisodes":false`) {
-		t.Fatalf("%v", f.adds)
 	}
 }
 
@@ -289,76 +248,6 @@ func refused(t *testing.T, s *server, f *requestFixture, body string) (string, m
 		t.Fatalf("%d %v, silo %v, sonarr %v", code, out, f.creates, f.adds)
 	}
 	return msg, out
-}
-
-func TestUnclearMatchSendsNothing(t *testing.T) {
-	other := `[{"tvdbId":1,"title":"Manner of Death","year":2020,"firstAired":"2020-11-30T00:00:00Z","seasons":[{"seasonNumber":1}]}]`
-	twice := `[{"tvdbId":1,"title":"Mera × Death","firstAired":"2027-01-05T00:00:00Z","genres":["Animation"],"seasons":[{"seasonNumber":1}]},
-		{"tvdbId":2,"title":"Mera × Death","firstAired":"2027-01-05T00:00:00Z","genres":["Animation"],"seasons":[{"seasonNumber":1}]}]`
-	otherTMDB := strings.Replace(meraLookup, `"tvdbId":486194,"tmdbId":0`, `"tvdbId":486194,"tmdbId":78`, 1)
-	for name, tc := range map[string]struct{ genres, lookup, body string }{
-		"nothing fits":     {`[]`, other, meraBody},
-		"two fit":          {`[]`, twice, meraBody},
-		"other TMDB title": {`[]`, otherTMDB, meraBody},
-		"only number":      {`["Animation"]`, twice, meraBody},
-		"unknown season":   {`[]`, meraLookup, strings.Replace(meraBody, `[1]`, `[1,2]`, 1)},
-		"no anime named":   {`[]`, meraLookup, strings.Replace(meraBody, `"anilist_id":5`, `"anilist_id":6`, 1)},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s, f := requestServer(t, addOn)
-			f.detail, f.lookup = detailDoc(tc.genres, `null`), tc.lookup
-			if msg, _ := refused(t, s, f, tc.body); !strings.Contains(msg, "certain") {
-				t.Error(msg)
-			}
-		})
-	}
-}
-
-func TestAlreadyInSonarrIsLeftAlone(t *testing.T) {
-	for monitored, want := range map[string]string{"true": "already in Sonarr", "false": "not monitored"} {
-		s, f := requestServer(t, addOn)
-		f.library = `[{"id":9,"tvdbId":486194,"title":"Mera × Death: The Strange Love Between Me and the Reaper","titleSlug":"486194","monitored":true,"firstAired":"2027-01-05T00:00:00Z","genres":["Animation"],"seasons":[{"seasonNumber":1,"monitored":` + monitored + `}]}]`
-		msg, out := refused(t, s, f, meraBody)
-		if link, _ := out["arr_url"].(string); !strings.Contains(msg, want) || !strings.HasSuffix(link, "/series/486194") {
-			t.Errorf("monitored %s: %v", monitored, out)
-		}
-	}
-}
-
-func TestAddRefusals(t *testing.T) {
-	// Several profiles and none named; a name that does not exist.
-	for _, cfg := range []map[string]any{{"enabled": true}, {"enabled": true, "quality_profile": "Nope"}, {"enabled": true, "quality_profile": "Anime HD", "root_folder": "/else"}} {
-		s, f := requestServer(t, cfg)
-		if msg, _ := refused(t, s, f, meraBody); !strings.Contains(msg, "Sonarr options") {
-			t.Error(msg)
-		}
-	}
-	s, f := requestServer(t, addOn)
-	f.lookup = ""
-	refused(t, s, f, meraBody)
-
-	s, f = requestServer(t, addOn)
-	f.detail = "" // Silo cannot say what it is
-	refused(t, s, f, meraBody)
-
-	// Silo's own refusals also hold for the direct way.
-	for _, reason := range []string{"quota_exceeded", "already_requested", "requests_disabled", "blocked"} {
-		s, f = requestServer(t, addOn)
-		f.detail = strings.Replace(f.detail, `"requestable":true`, `"requestable":false,"reason":"`+reason+`"`, 1)
-		refused(t, s, f, meraBody)
-	}
-}
-
-func TestSonarrRejectsAdd(t *testing.T) {
-	s, f := requestServer(t, addOn)
-	f.addCode, f.addBody = http.StatusBadRequest, `[{"propertyName":"Path","errorMessage":"Path is already configured"}]`
-	code, out := call(t, s, "POST", "/api/request", meraBody)
-	if msg, _ := out["error"].(string); code != http.StatusBadGateway || !strings.Contains(msg, "Sonarr") || out["detail"] != "Path is already configured" {
-		t.Fatalf("%d %v", code, out)
-	}
-	if c, _ := f.counts(); c != 0 {
-		t.Error("must not fall back to Silo")
-	}
 }
 
 // A 201 whose request has already failed is an error on the page.
@@ -432,4 +321,40 @@ func TestFailedRequestIsMarked(t *testing.T) {
 	if it, _ = nextItem(t, s); it.Requested != "in_sonarr" || it.RequestFailed {
 		t.Fatalf("%+v", it)
 	}
+}
+
+// The number is only sent along when the match is certain.
+func TestUnclearNumberSendsNothing(t *testing.T) {
+	other := `[{"tvdbId":1,"title":"Manner of Death","year":2020,"firstAired":"2020-11-30T00:00:00Z","seasons":[{"seasonNumber":1}]}]`
+	twice := `[{"tvdbId":1,"title":"Mera × Death","firstAired":"2027-01-05T00:00:00Z","genres":["Animation"],"seasons":[{"seasonNumber":1}]},
+		{"tvdbId":2,"title":"Mera × Death","firstAired":"2027-01-05T00:00:00Z","genres":["Animation"],"seasons":[{"seasonNumber":1}]}]`
+	otherTMDB := strings.Replace(meraLookup, `"tvdbId":486194,"tmdbId":0`, `"tvdbId":486194,"tmdbId":78`, 1)
+	for name, tc := range map[string]struct{ lookup, body string }{
+		"nothing fits":     {other, meraBody},
+		"two fit":          {twice, meraBody},
+		"other TMDB title": {otherTMDB, meraBody},
+		"no anime named":   {meraLookup, strings.Replace(meraBody, `"anilist_id":5`, `"anilist_id":6`, 1)},
+		"Sonarr down":      {"", meraBody},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f := requestServer(t, nil)
+			f.detail, f.lookup = detailDoc(`["Animation"]`, `null`), tc.lookup
+			refused(t, s, f, tc.body)
+		})
+	}
+}
+
+func status(t *testing.T, s *server, method, path string, headers map[string]string) int {
+	t.Helper()
+	r, err := s.Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: method, Path: path, Headers: headers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int(r.GetStatusCode())
+}
+
+// siloNothing is a Silo whose search finds nothing.
+func siloNothing(t *testing.T) *silo.Client {
+	t.Helper()
+	return silo.NewClient(emptySilo(t), "sa_test")
 }

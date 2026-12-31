@@ -155,10 +155,34 @@
   // The page is written in English; browsers set to German get this list. A
   // text that is not in it stays English.
   const DE = {
-    "Requested. The whole season is now monitored in Sonarr:": "Angefragt. In Sonarr wird jetzt die ganze Staffel überwacht:",
-    "Sonarr only monitors part of the season, and this could not be changed. Please check there.": "Sonarr überwacht nur einen Teil der Staffel, und das ließ sich nicht ändern. Bitte dort prüfen.",
+    "Match saved:": "Zuordnung gespeichert:",
+    "Only save the match": "Nur zuordnen",
+    "Already in Sonarr? Save which season “{0}” is, without changing anything there.": "Schon in Sonarr? Speichere, welche Staffel „{0}“ ist, ohne dort etwas zu ändern.",
+    "TheTVDB does not seem to list the season of this title yet. Only pick a season if you want exactly that one.": "TheTVDB scheint die Staffel dieses Titels noch nicht zu führen. Nur eine Staffel wählen, wenn du genau diese willst.",
+    "All seasons are already monitored.": "Alle Staffeln werden schon überwacht.",
+    "Series are now requested through Sonarr. Please reload the page.": "Serien werden jetzt über Sonarr angefragt. Bitte die Seite neu laden.",
+    "This title is no longer on the page. Please reload it.": "Dieser Titel steht nicht mehr auf der Seite. Bitte neu laden.",
+    "Request sent, it is still being processed.": "Anfrage gesendet, sie wird noch bearbeitet.",
+    "Added to Sonarr:": "In Sonarr angelegt:",
+    "Season switched on in Sonarr:": "Staffel in Sonarr eingeschaltet:",
+    "TheTVDB does not list this series any more.": "TheTVDB führt diese Serie nicht mehr.",
+    "TheTVDB does not list this season yet, so nothing was requested.": "TheTVDB führt diese Staffel noch nicht, deshalb wurde nichts angefragt.",
+    "This is already monitored in Sonarr. Nothing was changed.": "Das wird in Sonarr schon überwacht. Es wurde nichts geändert.",
+    "Sonarr did not confirm the change. Please check there before you try again.": "Sonarr hat die Änderung nicht bestätigt. Bitte dort nachsehen, bevor du es noch einmal versuchst.",
+    "The season is monitored, but Sonarr did not start the search. Please start it there.": "Die Staffel wird überwacht, aber Sonarr hat die Suche nicht gestartet. Bitte dort starten.",
+    "For series that the plugin adds to Sonarr.": "Für Serien, die das Plugin in Sonarr anlegt.",
+    "TheTVDB does not list this title yet. Checked again every 12 hours. Click to look yourself.": "TheTVDB führt diesen Titel noch nicht. Wird alle 12 Stunden erneut geprüft. Klicken, um selbst nachzusehen.",
+    "{0}/{1} ep.": "{0}/{1} Folgen",
+    "monitored": "überwacht",
+    "Seasons in Sonarr:": "Staffeln in Sonarr:",
+    "Seasons (TheTVDB numbering):": "Staffeln (Zählung von TheTVDB):",
+    "This series is already in Sonarr. The picked season is switched on; nothing else changes.": "Diese Serie ist schon in Sonarr. Die gewählte Staffel wird eingeschaltet, sonst ändert sich nichts.",
+    "TheTVDB lists no season of this series yet. Please try again later.": "TheTVDB führt noch keine Staffel dieser Serie. Bitte später noch einmal versuchen.",
+    "Wrong series? Search": "Falsche Serie? Suchen",
+    "Search TheTVDB": "TheTVDB durchsuchen",
+    "Pick the right series for “{0}”.": "Wähle die richtige Serie für „{0}“.",
+    "in Sonarr": "in Sonarr",
     "Sonarr options": "Sonarr-Optionen",
-    "For series that the plugin adds to Sonarr itself, because Silo would not recognise them as anime.": "Für Serien, die das Plugin selbst in Sonarr anlegt, weil Silo sie nicht als Anime erkennen würde.",
     "Quality profile": "Qualitätsprofil",
     "Root folder": "Stammordner",
     "Please choose …": "Bitte wählen …",
@@ -172,13 +196,9 @@
     "The Sonarr settings cannot be read or saved right now. Please try again later.": "Die Sonarr-Einstellungen können gerade nicht gelesen oder gespeichert werden. Bitte später noch einmal versuchen.",
     "No valid quality profile or root folder is chosen for new series. An admin can pick them on this page under Sonarr options.": "Für neue Serien ist kein gültiges Qualitätsprofil oder kein gültiger Stammordner gewählt. Ein Admin kann beides auf dieser Seite unter „Sonarr-Optionen“ auswählen.",
     "This title is already being requested.": "Dieser Titel wird gerade schon angefragt.",
-    "Added to Sonarr directly, because Silo would not have recognised it as anime:": "Direkt in Sonarr angelegt, weil Silo den Titel nicht als Anime erkannt hätte:",
     "No certain match on TheTVDB was found, so nothing was requested. Please add the title in Sonarr by hand.": "Bei TheTVDB wurde kein eindeutiger Treffer gefunden, deshalb wurde nichts angefragt. Bitte den Titel von Hand in Sonarr anlegen.",
     "Sonarr cannot be reached, so nothing was requested. Please try again later.": "Sonarr ist nicht erreichbar, deshalb wurde nichts angefragt. Bitte später noch einmal versuchen.",
     "Silo accepted the request but could not pass it on, so nothing will be downloaded.": "Silo hat die Anfrage angenommen, konnte sie aber nicht weitergeben. Es wird nichts geladen.",
-    "Silo does not allow a request for this title right now.": "Silo lässt für diesen Titel gerade keine Anfrage zu.",
-    "This title is already in Sonarr. Nothing was changed.": "Dieser Titel ist schon in Sonarr. Es wurde nichts geändert.",
-    "This title is in Sonarr, but it is not monitored there. Nothing was changed.": "Dieser Titel ist in Sonarr, wird dort aber nicht überwacht. Es wurde nichts geändert.",
     "Sonarr did not add the title.": "Sonarr hat den Titel nicht angelegt.",
     "Sonarr did not confirm the title. Please check there before you try again.": "Sonarr hat den Titel nicht bestätigt. Bitte dort nachsehen, bevor du es noch einmal versuchst.",
     "Silo did not recognise this title as anime and may have sent it to another Sonarr. Please check.": "Silo hat diesen Titel nicht als Anime erkannt und ihn vielleicht an ein anderes Sonarr geschickt. Bitte prüfen.",
@@ -246,7 +266,6 @@
     "Queued": "In Warteschlange",
     "Request": "Anfragen",
     "Request limit reached.": "Anfrage-Limit erreicht.",
-    "Request sent, Silo is still processing it.": "Anfrage gesendet, Silo verarbeitet sie noch.",
     "Requested": "Angefragt",
     "Requests are not set up yet: an admin has to enter a Silo API key in the plugin settings.": "Anfragen sind noch nicht eingerichtet: Ein Admin muss in den Plugin-Einstellungen einen Silo-API-Schlüssel eintragen.",
     "Requests from this page only work for profiles of the account the API key belongs to.": "Anfragen über diese Seite gehen nur für Profile des Kontos, dem der API-Schlüssel gehört.",
@@ -418,8 +437,26 @@
     return true;
   }
 
+  // What a requested title shows: its state, in direct mode with episodes.
+  function stateText(item) {
+    const text = STATE_LABEL[item.requested] || t("Requested");
+    return item.direct && item.total ? text + " · " + t("{0}/{1} ep.", item.files || 0, item.total) : text;
+  }
+
+  function directButton(item) {
+    if (item.requested) return el("button", { class: "btn secondary", title: stateText(item), onclick: () => openSeries(item) }, stateText(item));
+    if (item.lookup === "searching") return el("button", { class: "btn secondary", disabled: true }, t("Checking …"));
+    if (item.lookup === "unlisted") {
+      return el("button", { class: "btn secondary", title: t("TheTVDB does not list this title yet. Checked again every 12 hours. Click to look yourself."),
+        onclick: () => openSeries(item) }, t("Not listed yet"));
+    }
+    if (item.lookup === "unclear") return el("button", { class: "btn info", onclick: () => openSeries(item) }, t("Search & request"));
+    return el("button", { class: "btn", onclick: () => openSeries(item) }, t("Request"));
+  }
+
   function buttonFor(item) {
     if (!state.data.can_request) return null;
+    if (item.direct) return directButton(item);
     if (item.requested) {
       return el("button", { class: "btn secondary", disabled: true }, STATE_LABEL[item.requested] || t("Requested"));
     }
@@ -453,7 +490,7 @@
   function badgesFor(item) {
     const badges = [el("span", { class: "badge" }, FORMAT_LABEL[item.format] || item.format || "?")];
     if (item.in_library) badges.push(el("span", { class: "badge ok" }, item.target && item.target.media_type === "series" ? t("In library") : t("Available")));
-    if (item.requested) badges.push(el("span", { class: "badge req" }, STATE_LABEL[item.requested] || t("Requested")));
+    if (item.requested) badges.push(el("span", { class: "badge req" }, stateText(item)));
     if (!item.requested && item.lookup === "unlisted") badges.push(el("span", { class: "badge unlisted" }, t("Not listed")));
     if (item.request_failed) badges.push(el("span", { class: "badge failed", title: item.request_error || null }, t("Request failed")));
     if (item.score) badges.push(el("span", { class: "badge score" }, item.score + "%"));
@@ -524,7 +561,10 @@
 
   // ---------- dialogs ----------
   const dlg = $("dlg");
+  let dialogs = 0; // counts opened dialogs, so a late answer can tell it is stale
+  const stale = n => n !== dialogs || !dlg.open;
   function openDialog(...children) {
+    dialogs++;
     dlg.replaceChildren(...children);
     if (!dlg.open) dlg.showModal();
   }
@@ -540,15 +580,139 @@
       el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close"))));
   }
 
+  // Slow requests: ask how it ended, for as long as the plugin tries.
+  async function settled(answer, kind, id) {
+    for (let i = 0; i < 45 && answer && answer.state === "running"; i++) {
+      await new Promise(done => setTimeout(done, 3000));
+      answer = await api(BASE + "api/request-result?media_type=" + encodeURIComponent(kind) + "&tmdb_id=" + encodeURIComponent(id));
+    }
+    return answer;
+  }
+
+  const outLink = (url, name) => /^https?:\/\//i.test(url || "")
+    ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, t("Open in {0}", name)) : null;
+
+  // The dialog for series that go to Sonarr directly: seasons as TheTVDB and
+  // Sonarr count them. Without a certain match the search opens instead.
+  async function openSeries(item, tvdbID) {
+    loadingDialog(t("Loading from Sonarr …"));
+    const mine = dialogs;
+    let answer;
+    try {
+      answer = await api(BASE + "api/series?anilist_id=" + encodeURIComponent(item.anilist_id) + (tvdbID ? "&tvdb_id=" + encodeURIComponent(tvdbID) : ""));
+    } catch (e) {
+      if (!stale(mine)) errorDialog(e.message);
+      return;
+    }
+    if (stale(mine)) return;
+    const series = answer.series;
+    if (!series) { openSeriesSearch(item); return; }
+    const free = s => !s.monitored;
+    const boxes = [];
+    const rows = answer.seasons.map(s => {
+      const box = el("input", { type: "checkbox", value: String(s.number), disabled: !free(s), checked: free(s) && s.number === answer.season });
+      if (free(s)) boxes.push(box);
+      const facts = [s.total ? t("{0}/{1} ep.", s.files, s.total) : "", s.monitored ? t("monitored") : ""].filter(Boolean);
+      return el("label", { class: "season" + (free(s) ? "" : " off") }, box, t("Season {0}", s.number), el("small", {}, facts.join(" · ")));
+    });
+    const hint = text => el("div", { class: "hint" }, text);
+    const submit = el("button", { class: "btn", disabled: !boxes.length }, t("Request"));
+    const errBox = el("div", { class: "err", hidden: true });
+    const known = answer.seasons.find(s => s.number === answer.season);
+    // For a series Sonarr has under a title the plugin could not match.
+    function linkRow() {
+      const pick = el("select", {}, answer.seasons.map(s => el("option", { value: String(s.number), selected: s.number === answer.season }, t("Season {0}", s.number))));
+      const link = el("button", { class: "btn secondary", style: "width:auto;margin:0" }, t("Only save the match"));
+      link.addEventListener("click", async () => {
+        link.disabled = true; errBox.hidden = true;
+        try {
+          const done = await settled(await api(BASE + "api/series", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ anilist_id: item.anilist_id, tvdb_id: series.tvdb_id, seasons: [Number(pick.value)], link: true }),
+          }), "tvdb", series.tvdb_id);
+          if (link.isConnected) closeDialog();
+          toast(t(done.message) + " " + series.title + " (" + t("Season {0}", pick.value) + ")");
+          load();
+        } catch (e) {
+          errBox.hidden = false; errBox.textContent = e.message;
+          link.disabled = false;
+        }
+      });
+      return el("div", { class: "option" }, t("Already in Sonarr? Save which season “{0}” is, without changing anything there.", item.title),
+        el("div", { style: "display:flex;gap:8px;align-items:end" }, pick, link));
+    }
+    const body = el("div", { class: "dlg-body" },
+      !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
+        : !boxes.length ? hint(t("All seasons are already monitored."))
+        : answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Only pick a season if you want exactly that one."))
+        : !known ? hint(t("It is not known which season this is. Please pick the right one."))
+        : answer.guessed ? hint(t("The season is estimated from the previous one. Please check."))
+        : series.in_sonarr && free(known) ? hint(t("This series is already in Sonarr. The picked season is switched on; nothing else changes.")) : null,
+      rows.length ? el("div", { class: "meta" }, series.in_sonarr ? t("Seasons in Sonarr:") : t("Seasons (TheTVDB numbering):")) : null,
+      rows.length ? el("div", { class: "seasons" }, rows) : null,
+      el("div", { class: "info-links", style: "margin-top:12px" }, outLink(series.arr_url, "Sonarr"),
+        el("a", { href: "#", onclick: e => { e.preventDefault(); openSeriesSearch(item); } }, t("Wrong series? Search"))),
+      series.in_sonarr && rows.length && (tvdbID || !known) ? linkRow() : null,
+      errBox);
+    submit.addEventListener("click", async () => {
+      const seasons = boxes.filter(b => b.checked).map(b => Number(b.value));
+      if (!seasons.length) {
+        errBox.hidden = false; errBox.textContent = t("Please pick at least one season.");
+        return;
+      }
+      submit.disabled = true; submit.textContent = t("Sending …"); errBox.hidden = true;
+      try {
+        const done = await settled(await api(BASE + "api/series", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ anilist_id: item.anilist_id, tvdb_id: series.tvdb_id, seasons }),
+        }), "tvdb", series.tvdb_id);
+        if (submit.isConnected) closeDialog(); // it may show another title by now
+        toast(t(done.message) + " " + series.title + " (" + t("Season {0}", seasons.join(", ")) + ")" + (done.warning ? ". " + t(done.warning) : ""), !!done.warning);
+        // Only the anime's own season changes what its card shows.
+        if (!answer.season || seasons.includes(answer.season)) item.requested = done.state;
+        if (done.arr_url) { item.arr_url = done.arr_url; item.arr_name = done.arr_name; }
+        item.lookup = "";
+        renderGrid();
+      } catch (e) {
+        if (!dlg.open || !submit.isConnected) toast(series.title + ": " + e.message, true);
+        errBox.hidden = false;
+        errBox.replaceChildren(e.message, " ", outLink(e.arrURL, e.arrName) || "");
+        submit.disabled = false; submit.textContent = t("Request");
+      }
+    });
+    openDialog(
+      el("div", { class: "dlg-head" },
+        item.cover ? el("img", { src: item.cover, alt: "", referrerpolicy: "no-referrer" }) : null,
+        el("div", {},
+          el("h2", {}, series.title, series.year && !series.title.includes("(" + series.year + ")") ? " (" + series.year + ")" : ""),
+          el("div", { class: "romaji" }, "AniList: " + item.title),
+          series.overview ? el("p", { class: "overview" }, series.overview) : null)),
+      body,
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), submit));
+  }
+
+  function openSeriesSearch(item) {
+    searchDialog(item, t("Search TheTVDB"), t("Pick the right series for “{0}”.", item.title), async q => {
+      const page = await api(BASE + "api/series-search?q=" + encodeURIComponent(q));
+      return page.results.map(r => el("button", { class: "result", type: "button", onclick: () => openSeries(item, r.tvdb_id) },
+        el("div", {}, r.title, " ", r.year && !r.title.includes("(" + r.year + ")") ? "(" + r.year + ")" : "",
+          el("small", { class: "clamp2" }, [r.in_sonarr ? t("in Sonarr") : "", r.overview || ""].filter(Boolean).join(" · ")))));
+    });
+  }
+
   async function openDetail(item, target) {
     loadingDialog(t("Loading details from Silo …"));
+    const mine = dialogs;
     let detail;
     try {
       detail = await api(BASE + "api/detail?media_type=" + encodeURIComponent(target.media_type) + "&tmdb_id=" + encodeURIComponent(target.tmdb_id));
     } catch (e) {
-      errorDialog(e.message);
+      if (!stale(mine)) errorDialog(e.message);
       return;
     }
+    if (stale(mine)) return;
     const title = detail.title || item.title;
     const year = (detail.release_date || detail.first_air_date || "").slice(0, 4);
     const req = detail.request || {};
@@ -624,24 +788,18 @@
             year: Number(year) || 0, poster_path: detail.poster_path || "", seasons,
           }),
         });
-        // Slow requests: ask how it ended, for as long as the plugin tries.
-        for (let i = 0; i < 45 && answer && answer.state === "running"; i++) {
-          await new Promise(done => setTimeout(done, 3000));
-          answer = await api(BASE + "api/request-result?media_type=" + encodeURIComponent(target.media_type) + "&tmdb_id=" + encodeURIComponent(target.tmdb_id));
-        }
+        answer = await settled(answer, target.media_type, target.tmdb_id);
         if (submit.isConnected) closeDialog(); // it may show another title by now
         toast((answer && answer.message ? t(answer.message) + " " : t("Requested") + ": ") + title + (seasons.length ? " (" + t("Season {0}", seasons.join(", ")) + ")" : "")
           + (answer && answer.warning ? ". " + t(answer.warning) : ""), !!(answer && answer.warning));
-        item.requested = answer && answer.state === "in_sonarr" ? "in_sonarr" : "pending";
-        if (answer && answer.arr_url) { item.arr_url = answer.arr_url; item.arr_name = answer.arr_name; }
+        item.requested = "pending";
         item.request_failed = false;
         if (!item.target) item.target = target;
         renderGrid();
       } catch (e) {
         if (!dlg.open || !submit.isConnected) toast(title + ": " + e.message, true);
         errBox.hidden = false;
-        errBox.replaceChildren(e.message, /^https?:\/\//i.test(e.arrURL || "")
-          ? el("div", {}, el("a", { href: e.arrURL, target: "_blank", rel: "noopener noreferrer" }, t("Open in {0}", e.arrName))) : "");
+        errBox.textContent = e.message;
         submit.disabled = false; submit.textContent = t("Request");
       }
     });
@@ -649,33 +807,38 @@
   }
 
   function openSearch(item) {
-    const input = el("input", { type: "text", value: item.title, "aria-label": t("Search term") });
     const kind = item.format === "MOVIE" ? "movie" : "series";
+    searchDialog(item, t("Search TMDB"), t("There is no match for “{0}” yet. Pick the right entry.", item.title), async q => {
+      const page = await api(BASE + "api/search?q=" + encodeURIComponent(q) + "&media_type=" + kind);
+      return ((page && page.results) || []).slice(0, 12).map(r => el("button", {
+        class: "result", type: "button",
+        onclick: () => openDetail(item, { media_type: r.media_type === "movie" ? "movie" : "series", tmdb_id: r.tmdb_id, season: 0, guessed: false, source: "search" }),
+      },
+        r.poster_path ? el("img", { src: TMDB_IMG + "w92" + r.poster_path, alt: "", referrerpolicy: "no-referrer" }) : el("img", { alt: "" }),
+        el("div", {}, r.title, " ", r.year ? "(" + r.year + ")" : "",
+          el("small", {}, (r.media_type === "movie" ? t("Film") : t("Series")) + (r.availability === "available" ? " · " + t("available") : "")))));
+    });
+  }
+
+  // searchDialog lets the user pick an entry; find returns one node per hit.
+  function searchDialog(item, title, note, find) {
+    const input = el("input", { type: "text", value: item.title, "aria-label": t("Search term") });
     const results = el("div", { class: "results" });
     const run = async () => {
       const q = input.value.trim();
       if (!q) return;
       results.replaceChildren(el("div", { class: "meta" }, t("Searching …")));
       try {
-        const page = await api(BASE + "api/search?q=" + encodeURIComponent(q) + "&media_type=" + kind);
-        const list = (page && page.results) || [];
-        if (!list.length) { results.replaceChildren(el("div", { class: "meta" }, t("Nothing found. Try another title (e.g. romaji)."))); return; }
-        results.replaceChildren(...list.slice(0, 12).map(r => el("button", {
-          class: "result", type: "button",
-          onclick: () => openDetail(item, { media_type: r.media_type === "movie" ? "movie" : "series", tmdb_id: r.tmdb_id, season: 0, guessed: false, source: "search" }),
-        },
-          r.poster_path ? el("img", { src: TMDB_IMG + "w92" + r.poster_path, alt: "", referrerpolicy: "no-referrer" }) : el("img", { alt: "" }),
-          el("div", {}, r.title, " ", r.year ? "(" + r.year + ")" : "",
-            el("small", {}, (r.media_type === "movie" ? t("Film") : t("Series")) + (r.availability === "available" ? " · " + t("available") : "")))))) ;
+        const hits = await find(q);
+        if (hits.length) results.replaceChildren(...hits);
+        else results.replaceChildren(el("div", { class: "meta" }, t("Nothing found. Try another title (e.g. romaji).")));
       } catch (e) {
         results.replaceChildren(el("div", { class: "err" }, e.message));
       }
     };
     input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
     openDialog(
-      el("div", { class: "dlg-head" }, el("div", {},
-        el("h2", {}, t("Search TMDB")),
-        el("div", { class: "romaji" }, t("There is no match for “{0}” yet. Pick the right entry.", item.title)))),
+      el("div", { class: "dlg-head" }, el("div", {}, el("h2", {}, title), el("div", { class: "romaji" }, note))),
       el("div", { class: "dlg-body" },
         el("div", { style: "display:flex;gap:8px" }, input, el("button", { class: "btn", style: "width:auto;margin:0", onclick: run }, t("Search"))),
         item.title_romaji ? el("div", { class: "meta", style: "margin-top:6px" }, "Romaji: ",
@@ -772,7 +935,7 @@
     });
     openDialog(el("div", { class: "dlg-head" }, el("h2", {}, t("Sonarr options"))),
       el("div", { class: "dlg-body" },
-        el("div", { class: "hint" }, t("For series that the plugin adds to Sonarr itself, because Silo would not recognise them as anime.")),
+        el("div", { class: "hint" }, t("For series that the plugin adds to Sonarr.")),
         profile.row, folder.row, errBox),
       el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), save));
   });

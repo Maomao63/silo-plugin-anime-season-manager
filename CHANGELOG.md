@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.9.3
+## 0.10.0
 
-- With **Add series to Sonarr directly** on, the plugin checks a season after requesting it through Silo. If TMDB lists fewer episodes than TheTVDB, Silo monitors only those and leaves the season off; the plugin now switches the whole season on, so later episodes are not missed.
+- **Add series to Sonarr directly** now covers every series, not only those Silo would not recognise as anime. The page then works with TheTVDB's seasons and episodes, as Sonarr counts them:
+  - Titles that TheTVDB lists but TMDB does not can be requested.
+  - For a sequel, the new season of the series in Sonarr is switched on and searched. Everything else in the series stays as it is.
+  - The dialog shows the seasons with their episodes in Sonarr. Without a certain match you pick the series from Sonarr's search, and the page remembers it.
+  - Cards show how far the season is, for example "In Sonarr · 3/12 ep.".
+- Silo's approval, limits and request list do not apply to these series. Films still go through Silo. With the switch off, everything goes through Silo as before.
 
 ## 0.9.2
 

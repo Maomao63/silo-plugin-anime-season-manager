@@ -21,16 +21,8 @@ import (
 	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/httproute"
 )
 
-// A request normally goes to Silo, which passes it on to the right server. Two
-// gaps in a TMDB entry break that for a series:
-//
-//   - No TheTVDB number: Sonarr cannot add it. The number is looked up in
-//     Sonarr and sent along.
-//   - Not filed as animation: Silo does not take it for anime and picks the
-//     wrong Sonarr. If the administrator allows it, the plugin adds the series
-//     to its own Sonarr instead.
-//
-// Both need a certain match; in doubt nothing is sent and the page says why.
+// This file sends requests to Silo, which passes them on to the right server:
+// films always, series unless they go to Sonarr directly (see direct.go).
 
 // sonarrAddConfig is the "sonarr_add" settings entry.
 type sonarrAddConfig struct {
@@ -112,30 +104,38 @@ func (s *server) handleRequest(ctx context.Context, viewer httproute.Viewer, req
 	if body.MediaType == "movie" {
 		body.Seasons = nil
 	}
-	// Silo forwards a request to Seerr/Sonarr/Radarr before it answers,
-	// which can take longer than the host gives a plugin route (10 s). The
-	// request must not be cut off halfway, so it runs on its own context; if
-	// it is still running, the page asks for its outcome.
-	run := s.outcomes.begin(stateKey(profileID, body.MediaType, body.TMDBID), s.now())
-	if run == nil {
-		return jsonError(http.StatusConflict, "This title is already being requested."), nil
+	if _, _, direct := s.directMode(); direct && body.MediaType == "series" {
+		return jsonError(http.StatusConflict, "Series are now requested through Sonarr. Please reload the page."), nil
 	}
 	client := s.client()
+	return s.runRequest(ctx, stateKey(profileID, body.MediaType, body.TMDBID), func(ctx context.Context) *pluginv1.HandleHTTPResponse {
+		return s.fileRequest(ctx, client, profileID, body)
+	}), nil
+}
+
+// runRequest runs one request on its own context: passing it on can take longer
+// than the host gives a plugin route (10 s), and it must not be cut off halfway.
+// If it is still running, the page asks for its outcome.
+func (s *server) runRequest(ctx context.Context, key string, do func(context.Context) *pluginv1.HandleHTTPResponse) *pluginv1.HandleHTTPResponse {
+	run := s.outcomes.begin(key, s.now())
+	if run == nil {
+		return jsonError(http.StatusConflict, "This title is already being requested.")
+	}
 	go func() {
 		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 		defer cancel()
-		run.finish(s.fileRequest(bg, client, profileID, body))
+		run.finish(do(bg))
 	}()
 	select {
 	case <-run.done:
-		return run.resp, nil
+		return run.resp
 	case <-time.After(s.requestWait):
-		return stillRunning(), nil
+		return stillRunning()
 	}
 }
 
 func stillRunning() *pluginv1.HandleHTTPResponse {
-	return jsonResponse(http.StatusAccepted, map[string]string{"state": "running", "message": "Request sent, Silo is still processing it."})
+	return jsonResponse(http.StatusAccepted, map[string]string{"state": "running", "message": "Request sent, it is still being processed."})
 }
 
 // handleRequestResult tells how a request ended that outlived its answer.
@@ -168,16 +168,10 @@ func (s *server) fileRequest(ctx context.Context, c *silo.Client, profileID stri
 		Seasons:    body.Seasons,
 	}
 	if body.MediaType == "series" {
-		added, err := s.closeGaps(ctx, c, profileID, body, &create)
 		var no *refusal
-		switch {
-		case errors.As(err, &no):
+		if err := s.closeGaps(ctx, c, profileID, body, &create); errors.As(err, &no) {
 			slog.Warn("anime-season: not requested", "tmdb_id", body.TMDBID, "reason", no)
 			return no.response()
-		case err != nil:
-			return siloError(err)
-		case added != nil:
-			return added
 		}
 	}
 	raw, err := c.Create(ctx, profileID, create)
@@ -206,15 +200,6 @@ func (s *server) fileRequest(ctx context.Context, c *silo.Client, profileID stri
 	if create.MediaType == "series" && made.IsAnime != nil && !*made.IsAnime {
 		out["warning"] = "Silo did not recognise this title as anime and may have sent it to another Sonarr. Please check."
 	}
-	// A request that still waits for approval has not reached Sonarr.
-	if create.MediaType == "series" && out["state"] != "pending" {
-		switch s.completeSeason(ctx, c, profileID, body) {
-		case completeDone:
-			out["message"] = "Requested. The whole season is now monitored in Sonarr:"
-		case completeFailed:
-			out["warning"] = "Sonarr only monitors part of the season, and this could not be changed. Please check there."
-		}
-	}
 	return jsonResponse(http.StatusCreated, out)
 }
 
@@ -222,82 +207,6 @@ func (s *server) addSettings() (sonarrAddConfig, *sonarr.Client) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.sonarrAdd, s.finish.sonarr
-}
-
-// closeGaps checks what Silo knows about a series. It adds a missing TheTVDB
-// number to the request, or adds the series to Sonarr itself and returns the
-// page's answer. Without either the request goes to Silo as it is.
-func (s *server) closeGaps(ctx context.Context, c *silo.Client, profileID string, body requestBody, create *silo.CreateRequest) (*pluginv1.HandleHTTPResponse, error) {
-	cfg, sc := s.addSettings()
-	if !sc.Configured() {
-		return nil, nil
-	}
-	st, err := s.titleState(ctx, c, profileID, body.MediaType, body.TMDBID)
-	if err != nil {
-		if cfg.enabled {
-			return nil, err
-		}
-		return nil, nil // Silo decides alone, as without this check
-	}
-	anime := isAnimation(st.genres)
-	if anime && st.tvdbID > 0 || !anime && !cfg.enabled {
-		return nil, nil
-	}
-	if !anime && !st.requestable {
-		return nil, notRequestable(st.reason)
-	}
-	it := s.seasonItem(ctx, body.AniListID)
-	if it == nil {
-		return nil, unclearMatch()
-	}
-	sr, season, err := s.matchSeries(ctx, sc, it, body.TMDBID, st)
-	if err != nil {
-		return nil, err
-	}
-	if anime {
-		create.TVDBID = sr.TVDBID
-		return nil, nil
-	}
-
-	library, err := sc.Series(ctx)
-	if err != nil {
-		return nil, sonarrDown()
-	}
-	seasons, known := pickSeasons(it, sr, season, st, body.Seasons)
-	if have, ok := library[sr.TVDBID]; ok {
-		return nil, alreadyThere(sc, have, seasons)
-	}
-	if !known {
-		return nil, unclearMatch()
-	}
-	return s.addToSonarr(ctx, sc, cfg, sr, seasons, profileID, body)
-}
-
-// notRequestable turns Silo's reason into a message.
-func notRequestable(reason string) *refusal {
-	switch reason {
-	case "already_requested":
-		return refuse(http.StatusConflict, "Already requested.")
-	case "quota_exceeded", "limit_reached":
-		return refuse(http.StatusConflict, "Request limit reached.")
-	case "blocked", "not_allowed":
-		return refuse(http.StatusForbidden, "This profile may not make requests.")
-	}
-	return refuse(http.StatusConflict, "Silo does not allow a request for this title right now.")
-}
-
-func alreadyThere(sc *sonarr.Client, have sonarr.Series, seasons []int) *refusal {
-	monitored := have.Monitored
-	for _, n := range seasons {
-		sn, ok := have.Season(n)
-		monitored = monitored && ok && sn.Monitored
-	}
-	no := refuse(http.StatusConflict, "This title is already in Sonarr. Nothing was changed.")
-	if !monitored {
-		no = refuse(http.StatusConflict, "This title is in Sonarr, but it is not monitored there. Nothing was changed.")
-	}
-	no.arrURL = sc.PageURL(have)
-	return no
 }
 
 // seasonItem finds the AniList anime the request came from on the page's two
@@ -330,131 +239,6 @@ func (s *server) seasonItem(ctx context.Context, aniListID int) *Item {
 		}
 	}
 	return nil
-}
-
-// matchSeries finds the anime on TheTVDB through Sonarr, and which season it
-// is there (0: unknown). Only a certain match counts, and it must also be the
-// TMDB title that was picked.
-func (s *server) matchSeries(ctx context.Context, sc *sonarr.Client, it *Item, tmdbID int, st titleState) (sonarr.Series, int, error) {
-	var sr sonarr.Series
-	byID := false
-	ids := []int{st.tvdbID}
-	if st.tvdbID == 0 {
-		ids = []int{it.tvdbID}
-	}
-	for _, id := range ids {
-		if id <= 0 {
-			continue
-		}
-		hit, err := sc.LookupID(ctx, id)
-		if errors.Is(err, sonarr.ErrUnknown) {
-			continue // the mapping list also names IDs that no longer exist
-		}
-		if err != nil {
-			return sr, 0, sonarrDown()
-		}
-		sr, byID = hit, true
-	}
-	if !byID {
-		m := &savedMatch{MediaType: "series"}
-		if _, err := s.arrLookup(ctx, it, m); err != nil {
-			return sr, 0, sonarrDown()
-		}
-		if m.TVDBID == 0 {
-			return sr, 0, unclearMatch()
-		}
-		hit, err := sc.LookupID(ctx, m.TVDBID)
-		if errors.Is(err, sonarr.ErrUnknown) {
-			return sr, 0, unclearMatch()
-		}
-		if err != nil {
-			return sr, 0, sonarrDown()
-		}
-		sr = hit
-	}
-	picked := candidate{titles: []string{st.title, st.originalTitle}, date: st.date, year: st.year, genres: st.genres}
-	switch t := it.Target; {
-	case sr.TMDBID > 0:
-		if sr.TMDBID != tmdbID {
-			return sr, 0, unclearMatch()
-		}
-	case st.tvdbID == sr.TVDBID:
-	case t != nil && t.TMDBID == tmdbID && (byID || !t.Guessed):
-	case grade(it, picked) > 0:
-	default:
-		return sr, 0, unclearMatch()
-	}
-	return sr, ownSeason(it, sr), nil
-}
-
-// pickSeasons translates the picked TMDB seasons into TheTVDB's. The two sites
-// may count differently, so it is only certain for the anime's own season, or
-// when both list the same season numbers.
-func pickSeasons(it *Item, sr sonarr.Series, own int, st titleState, picked []int64) ([]int, bool) {
-	var out []int
-	t := it.Target
-	switch {
-	case own > 0 && len(picked) == 0,
-		own > 0 && len(picked) == 1 && (len(st.seasons) == 1 || t != nil && !t.Guessed && t.Season == int(picked[0])):
-		out = []int{own}
-	case len(picked) == 0 && len(sr.Seasons) == 1:
-		out = []int{sr.Seasons[0].Number}
-	case len(picked) > 0 && len(sr.Seasons) == len(st.seasons):
-		for _, sn := range sr.Seasons {
-			if _, ok := st.seasons[sn.Number]; !ok {
-				return nil, false
-			}
-		}
-		for _, n := range picked {
-			out = append(out, int(n))
-		}
-	default:
-		return nil, false
-	}
-	for _, n := range out {
-		if _, ok := sr.Season(n); !ok {
-			return nil, false
-		}
-	}
-	return out, true
-}
-
-func (s *server) addToSonarr(ctx context.Context, sc *sonarr.Client, cfg sonarrAddConfig, sr sonarr.Series, seasons []int, profileID string, body requestBody) (*pluginv1.HandleHTTPResponse, error) {
-	cfg, err := s.withTarget(ctx, cfg)
-	if err != nil {
-		return nil, settingsUnreadable(err)
-	}
-	profiles, folders, err := sonarrChoices(ctx, sc)
-	if err != nil {
-		return nil, sonarrDown()
-	}
-	profile, okProfile := pickProfile(profiles, cfg.profile)
-	folder, okFolder := pickFolder(folders, cfg.folder)
-	if !okProfile || !okFolder {
-		return nil, refuse(http.StatusConflict, "No valid quality profile or root folder is chosen for new series. An admin can pick them on this page under Sonarr options.")
-	}
-	err = sc.Add(ctx, sr.TVDBID, sonarr.AddOptions{QualityProfileID: profile.ID, RootFolder: folder, Seasons: seasons, Search: cfg.search})
-	s.res.series.reset()
-	s.res.forgetState(profileID, body.MediaType, body.TMDBID)
-	var addErr *sonarr.AddError
-	switch {
-	case errors.Is(err, sonarr.ErrExists):
-		no := refuse(http.StatusConflict, "This title is already in Sonarr. Nothing was changed.")
-		no.arrURL = sc.PageURL(sr)
-		return nil, no
-	case errors.As(err, &addErr):
-		no := refuse(http.StatusBadGateway, "Sonarr did not add the title.")
-		no.detail = addErr.Reason
-		return nil, no
-	case err != nil:
-		slog.Warn("anime-season: sonarr add", "tvdb_id", sr.TVDBID, "error", err)
-		return nil, refuse(http.StatusBadGateway, "Sonarr did not confirm the title. Please check there before you try again.")
-	}
-	slog.Info("anime-season: added to sonarr", "tvdb_id", sr.TVDBID, "tmdb_id", body.TMDBID, "seasons", seasons, "search", cfg.search)
-	return jsonResponse(http.StatusCreated, map[string]string{
-		"state": "in_sonarr", "message": "Added to Sonarr directly, because Silo would not have recognised it as anime:",
-		"arr_url": sc.PageURL(sr), "arr_name": "Sonarr",
-	}), nil
 }
 
 // choose returns the entry that fits, or with onlyOne the single one there is.

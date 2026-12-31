@@ -12,7 +12,7 @@ import (
 	"strconv"
 )
 
-// This file adds series; monitor.go holds the only other call that changes
+// This file adds series; monitor.go holds the only other calls that change
 // anything in Sonarr.
 
 // ErrExists means Sonarr already has the series.
@@ -134,31 +134,15 @@ func (c *Client) Add(ctx context.Context, tvdbID int, o AddOptions) error {
 		}
 		doc[key] = raw
 	}
-	body, err := json.Marshal(doc)
-	if err != nil {
+	status, raw, err := c.send(ctx, http.MethodPost, "/api/v3/series", doc)
+	if err != nil || status == http.StatusCreated || status == http.StatusOK {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v3/series", bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("sonarr: %w", err)
-	}
-	req.Header.Set("X-Api-Key", c.apiKey)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return errors.New("sonarr: request failed")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusCreated || resp.StatusCode == http.StatusOK {
-		return nil
-	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var problems []struct {
 		Message string `json:"errorMessage"`
 		Code    string `json:"errorCode"`
 	}
-	addErr := &AddError{Status: resp.StatusCode}
+	addErr := &AddError{Status: status}
 	if json.Unmarshal(raw, &problems) == nil && len(problems) > 0 {
 		if problems[0].Code == "SeriesExistsValidator" {
 			return ErrExists
@@ -166,4 +150,26 @@ func (c *Client) Add(ctx context.Context, tvdbID int, o AddOptions) error {
 		addErr.Reason = problems[0].Message
 	}
 	return addErr
+}
+
+// send sends a JSON document and returns the status and the start of the answer.
+func (c *Client) send(ctx context.Context, method, path string, doc any) (int, []byte, error) {
+	body, err := json.Marshal(doc)
+	if err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, fmt.Errorf("sonarr: %w", err)
+	}
+	req.Header.Set("X-Api-Key", c.apiKey)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, errors.New("sonarr: request failed")
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, raw, nil
 }

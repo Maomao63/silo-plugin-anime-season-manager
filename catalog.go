@@ -59,6 +59,12 @@ type Item struct {
 	RequestFailed bool   `json:"request_failed,omitempty"`
 	RequestError  string `json:"request_error,omitempty"`
 
+	// Direct: the title is requested through Sonarr, not Silo. Files and Total
+	// are then the episodes of its season in Sonarr.
+	Direct bool `json:"direct,omitempty"`
+	Files  int  `json:"files,omitempty"`
+	Total  int  `json:"total,omitempty"`
+
 	// ArrURL is the title's page in Sonarr or Radarr, whichever ArrName says.
 	// Only the account whose API key the plugin uses gets it.
 	ArrURL  string `json:"arr_url,omitempty"`

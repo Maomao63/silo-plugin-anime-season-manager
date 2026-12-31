@@ -76,6 +76,8 @@ type server struct {
 	res resolver
 	// outcomes are the requests of the last minutes.
 	outcomes requestRuns
+	// arrWrite is held while Sonarr is changed.
+	arrWrite sync.Mutex
 
 	profilesMu      sync.Mutex
 	owner           silo.KeyOwner
@@ -274,6 +276,12 @@ func (s *server) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*
 		return s.handleFinishRun(ctx, viewer)
 	case req.GetMethod() == http.MethodGet && path == "/api/detail":
 		return s.handleDetail(ctx, viewer, req.GetQuery())
+	case req.GetMethod() == http.MethodGet && path == "/api/series":
+		return s.handleSeries(ctx, viewer, req.GetQuery())
+	case req.GetMethod() == http.MethodPost && path == "/api/series":
+		return s.handleSeriesRequest(ctx, viewer, req)
+	case req.GetMethod() == http.MethodGet && path == "/api/series-search":
+		return s.handleSeriesSearch(ctx, viewer, req.GetQuery())
 	case path == "/api/sonarr-options" && (req.GetMethod() == http.MethodGet || req.GetMethod() == http.MethodPost):
 		return s.handleSonarrOptions(ctx, viewer, req)
 	case req.GetMethod() == http.MethodGet && path == "/api/request-result":
@@ -357,8 +365,8 @@ type seasonsResponse struct {
 func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*pluginv1.HandleHTTPResponse, error) {
 	began := time.Now()
 	out := seasonsResponse{Viewer: firstNonEmpty(viewer.ProfileName, viewer.UserName), FinishEnabled: s.finishSettings().enabled}
-	add, sc := s.addSettings()
-	out.SonarrOptions = viewer.Admin && add.enabled && sc.Configured()
+	_, _, direct := s.directMode()
+	out.SonarrOptions = viewer.Admin && direct
 	entries, err := s.mapping.Entries(ctx)
 	if err != nil {
 		slog.Warn("anime-season: mapping", "error", err)
@@ -413,6 +421,7 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 		s.applyStates(profileID, all)
 		s.applySonarrLists(all, arr.series)
 		applyRadarr(all, arr.movies)
+		s.markDirect(all, arr.series)
 		for _, it := range all {
 			if it.Requested != "" || it.InLibrary {
 				it.RequestFailed, it.RequestError = false, ""

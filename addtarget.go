@@ -77,8 +77,8 @@ func (s *server) handleSonarrOptions(ctx context.Context, viewer httproute.Viewe
 	if !viewer.Admin {
 		return jsonError(http.StatusForbidden, "Only an admin may change this."), nil
 	}
-	cfg, sc := s.addSettings()
-	if !cfg.enabled || !sc.Configured() {
+	cfg, sc, on := s.directMode()
+	if !on {
 		return jsonError(http.StatusConflict, "Adding series to Sonarr is switched off in the plugin settings."), nil
 	}
 	save := req.GetMethod() == http.MethodPost

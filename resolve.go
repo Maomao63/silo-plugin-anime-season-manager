@@ -39,8 +39,12 @@ type savedMatch struct {
 	Season    int    `json:"season,omitempty"`
 	// Parent: the series this sequel belongs to, found through its first
 	// season; which season the sequel is stays open.
-	Parent bool      `json:"parent,omitempty"`
-	Found  time.Time `json:"found"`
+	Parent bool `json:"parent,omitempty"`
+	// PickedTVDB and PickedSeason are what the user requested by hand; they
+	// count more than any automatic match. PickedSeason 0: several.
+	PickedTVDB   int       `json:"picked_tvdb,omitempty"`
+	PickedSeason int       `json:"picked_season,omitempty"`
+	Found        time.Time `json:"found"`
 }
 
 // titleState is what Silo's detail document says about one TMDB title.
@@ -56,8 +60,6 @@ type titleState struct {
 	date          string // YYYY-MM-DD or empty
 	year          int
 	genres        []string
-	requestable   bool   // Silo would take a request
-	reason        string // why not
 }
 
 // miss is a search without a certain hit.
@@ -322,11 +324,15 @@ func (s *server) applyMatches(items []*Item, arr arrLists) {
 	defer s.res.mu.Unlock()
 	for _, it := range items {
 		saved, known := s.res.matches[it.AniListID]
-		if known && saved.TVDBID > 0 && it.tvdbID == 0 {
-			it.tvdbID, it.tvdbSeason = saved.TVDBID, 1
+		// Its own series on TheTVDB is better than a season counted on from the prequel.
+		if known && saved.TVDBID > 0 && !saved.Parent && (it.tvdbID == 0 || it.tvdbGuess) {
+			it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.TVDBID, 1, false
+		}
+		if saved.PickedTVDB > 0 {
+			it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.PickedTVDB, saved.PickedSeason, false
 		}
 		if it.Target != nil {
-			if it.Target.Guessed && known && !saved.Parent && saved.TMDBID > 0 {
+			if it.Target.Guessed && known && !saved.Parent && saved.TMDBID > 0 && saved.PickedTVDB == 0 {
 				// Listed under its own title: a spin-off, not a season.
 				it.Target = &Target{MediaType: saved.MediaType, TMDBID: saved.TMDBID, Season: saved.Season, Source: "search"}
 				it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.TVDBID, saved.Season, false
@@ -568,7 +574,7 @@ func (s *server) resolveOne(ctx context.Context, c *silo.Client, gen int, profil
 		if r.matches == nil {
 			r.matches = map[int]savedMatch{}
 		}
-		r.matches[it.AniListID] = *f.match
+		r.matches[it.AniListID] = keepPick(*f.match, r.matches[it.AniListID])
 	}
 	key := missKey(profileID, it.AniListID)
 	if err == nil && f.match != nil && f.match.TMDBID > 0 {
@@ -709,10 +715,8 @@ func (s *server) titleState(ctx context.Context, c *silo.Client, profileID, medi
 		ReleaseDate   string   `json:"release_date"`
 		Year          int      `json:"year"`
 		Request       struct {
-			Status      string `json:"status"`
-			State       string `json:"state"`
-			Requestable *bool  `json:"requestable"`
-			Reason      string `json:"reason"`
+			Status string `json:"status"`
+			State  string `json:"state"`
 		} `json:"request"`
 		Seasons []struct {
 			Number       int    `json:"season_number"`
@@ -739,9 +743,6 @@ func (s *server) titleState(ctx context.Context, c *silo.Client, profileID, medi
 		date:          firstNonEmpty(doc.FirstAirDate, doc.ReleaseDate),
 		year:          doc.Year,
 		genres:        doc.Genres,
-		// A series that is partly there can still be asked for.
-		requestable: doc.Request.Requestable == nil || *doc.Request.Requestable || doc.Request.Reason == "already_available",
-		reason:      doc.Request.Reason,
 	}
 	for _, sn := range doc.Seasons {
 		if sn.Number > 0 {
@@ -944,7 +945,7 @@ func (s *server) loadMatches(ctx context.Context) {
 		r.matches = saved
 	}
 	for id, m := range r.matches {
-		if s.now().Sub(m.Found) > matchTTL {
+		if m.PickedTVDB == 0 && s.now().Sub(m.Found) > matchTTL {
 			delete(r.matches, id)
 		}
 	}

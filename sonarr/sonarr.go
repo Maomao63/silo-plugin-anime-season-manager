@@ -1,5 +1,6 @@
 // Package sonarr reads series and their season statistics from Sonarr's v3
-// API. It only reads, except for Add and MonitorSeasons.
+// API. It only reads, except for the calls in
+// add.go and monitor.go.
 package sonarr
 
 import (
@@ -37,6 +38,7 @@ type Series struct {
 	FirstAired string // YYYY-MM-DD, empty when unknown
 	Monitored  bool
 	Genres     []string
+	Overview   string
 	Seasons    []SeasonStats
 }
 
@@ -95,6 +97,7 @@ func (c *Client) Series(ctx context.Context) (map[int]Series, error) {
 
 // Episode is one episode of a series.
 type Episode struct {
+	ID        int    `json:"id"`
 	Season    int    `json:"seasonNumber"`
 	AirDate   string `json:"airDate"` // YYYY-MM-DD, empty when unknown
 	Monitored bool   `json:"monitored"`
@@ -149,6 +152,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 		FirstAired string   `json:"firstAired"`
 		Monitored  bool     `json:"monitored"`
 		Genres     []string `json:"genres"`
+		Overview   string   `json:"overview"`
 		Seasons    []struct {
 			SeasonNumber int  `json:"seasonNumber"`
 			Monitored    bool `json:"monitored"`
@@ -166,7 +170,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 		if r.TVDBID == 0 {
 			continue
 		}
-		s := Series{ID: r.ID, TVDBID: r.TVDBID, TMDBID: r.TMDBID, Title: r.Title, Slug: r.TitleSlug, Year: r.Year, Monitored: r.Monitored, Genres: r.Genres}
+		s := Series{ID: r.ID, TVDBID: r.TVDBID, TMDBID: r.TMDBID, Title: r.Title, Slug: r.TitleSlug, Year: r.Year, Monitored: r.Monitored, Genres: r.Genres, Overview: r.Overview}
 		if len(r.FirstAired) >= 10 {
 			s.FirstAired = r.FirstAired[:10]
 		}
