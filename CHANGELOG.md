@@ -1,8 +1,12 @@
 # Changelog
 
+## 0.9.2
+
+- Silo's settings form no longer shows empty text fields for the quality profile and root folder. Pick both on the page under **Sonarr options**.
+
 ## 0.9.1
 
-- The quality profile and root folder for series added directly are now picked from lists that come from Sonarr: on the page, under **Sonarr options** (admins only). Silo's settings form cannot show such lists, so the two text fields there are gone. Values already saved there keep working until you pick something.
+- The quality profile and root folder for series added directly are now picked from lists that come from Sonarr: on the page, under **Sonarr options** (admins only). Silo's settings form cannot show such lists. Values already saved there keep working until you pick something.
 
 ## 0.9.0
 

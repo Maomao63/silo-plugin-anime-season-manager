@@ -35,6 +35,32 @@ func TestManifestLoads(t *testing.T) {
 	}
 }
 
+// Silo shows a text field for every schema property without a form field, so
+// each property needs one, and each field a property.
+func TestSettingsMatchForm(t *testing.T) {
+	m, err := publicmanifest.Load(manifestJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range m.GetGlobalConfigSchema() {
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+		}
+		if err := json.Unmarshal([]byte(entry.GetJsonSchema()), &schema); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range entry.GetAdminForm().GetFields() {
+			if _, ok := schema.Properties[f.GetKey()]; !ok {
+				t.Errorf("%s: field %s is not in the schema", entry.GetKey(), f.GetKey())
+			}
+			delete(schema.Properties, f.GetKey())
+		}
+		for key := range schema.Properties {
+			t.Errorf("%s: Silo would show a bare text field for %s", entry.GetKey(), key)
+		}
+	}
+}
+
 func TestSeasons(t *testing.T) {
 	cases := []struct {
 		date string
