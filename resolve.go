@@ -455,7 +455,7 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 				queued[key] = true
 				continue
 			}
-			if it.tvdbGuess && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until) {
+			if it.seasonOpen() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until) {
 				jobs = append(jobs, *it)
 				queued[key] = true
 				continue
@@ -464,6 +464,8 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 				continue
 			}
 			queued[key] = true
+		} else if it.seasonOpen() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until) {
+			// Sonarr's episodes tell the season, also without a TMDB title.
 		} else if !searchable(it.Format) || now.Before(r.misses[missKey(profileID, it.AniListID)].retry) {
 			continue
 		}
@@ -532,7 +534,7 @@ func (s *server) startResolve(ctx context.Context, profileID string, items []*It
 }
 
 func (s *server) resolveOne(ctx context.Context, c *silo.Client, gen int, profileID string, it Item, root *Item) {
-	if it.tvdbGuess {
+	if it.seasonOpen() {
 		s.loadSonarrProof(ctx, gen, &it)
 	}
 	if it.Target != nil {

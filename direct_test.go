@@ -425,3 +425,40 @@ func TestSonarrChangesAreSerial(t *testing.T) {
 		t.Errorf("%d", code)
 	}
 }
+
+// Until Sonarr's episodes tell which season a sequel is, the card must not
+// offer a request: the season may be monitored already.
+func TestSequelIsCheckedFirst(t *testing.T) {
+	series := map[int]sonarr.Series{4: {ID: 1, TVDBID: 4, Title: "X", Monitored: true, Seasons: []sonarr.SeasonStats{{Number: 1}, {Number: 2, FileCount: 2, TotalCount: 8, Monitored: true}}}}
+	sequel := func() *Item {
+		return &Item{AniListID: 1, Format: "TV", Title: "Y", sequel: true, tvdbID: 4, tvdbSeason: 2, tvdbGuess: true, sonarrID: 1}
+	}
+	it := sequel()
+	if applyDirect([]*Item{it}, series, nil); it.Requested != "" || it.Lookup != "searching" {
+		t.Errorf("before: %+v", it)
+	}
+	it = sequel()
+	if applyDirect([]*Item{it}, series, map[int]sonarrProof{1: {season: 2}}); it.Requested != "in_sonarr" || it.Files != 2 || it.Lookup != "" {
+		t.Errorf("after: %+v", it)
+	}
+	// The mapping list may name the series but no season.
+	open := sequel()
+	open.tvdbGuess, open.tvdbSeason = false, 0
+	if applyDirect([]*Item{open}, series, map[int]sonarrProof{1: {season: 2}}); open.Requested != "in_sonarr" {
+		t.Errorf("without a season: %+v", open)
+	}
+	// The check is also due without a TMDB title, even if that was not found.
+	r := &resolver{misses: map[string]miss{missKey("p1", 1): {retry: time.Now().Add(time.Hour)}}}
+	if jobs := r.pendingJobs(time.Now(), "p1", []*Item{sequel()}); len(jobs) != 1 {
+		t.Errorf("not checked: %v", jobs)
+	}
+}
+
+// Card and dialog agree on the season of a title that matches by itself.
+func TestCardUsesTheTitlesOwnSeason(t *testing.T) {
+	series := map[int]sonarr.Series{4: {ID: 1, TVDBID: 4, Title: "Great Y", Year: 2027, FirstAired: "2027-01-05", Monitored: true, Seasons: []sonarr.SeasonStats{{Number: 1, TotalCount: 8, Monitored: true}}}}
+	it := &Item{AniListID: 1, Format: "TV", Title: "Great Y", Start: "2027-01-05", Year: 2027, sequel: true, tvdbID: 4, tvdbGuess: true, sonarrID: 1}
+	if applyDirect([]*Item{it}, series, nil); it.Requested != "in_sonarr" {
+		t.Errorf("%+v", it)
+	}
+}

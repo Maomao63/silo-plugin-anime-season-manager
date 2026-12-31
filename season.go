@@ -86,9 +86,14 @@ func proveEpisode(it *Item, episodes []sonarr.Episode) sonarrProof {
 	return p
 }
 
+// seasonOpen: the series on TheTVDB is known, but not for certain its season.
+func (it *Item) seasonOpen() bool {
+	return it.tvdbID > 0 && (it.tvdbGuess || it.tvdbSeason == 0)
+}
+
 // loadSonarrProof reads the episodes of a sequel's series when Sonarr has it.
 func (s *server) loadSonarrProof(ctx context.Context, gen int, it *Item) {
-	if !it.tvdbGuess {
+	if !it.seasonOpen() {
 		return
 	}
 	arr := s.arrLists(ctx)
@@ -123,7 +128,7 @@ func (s *server) applySonarrLists(items []*Item, series map[int]sonarr.Series) {
 	s.res.mu.Lock()
 	defer s.res.mu.Unlock()
 	for _, it := range items {
-		if it.tvdbGuess {
+		if it.seasonOpen() {
 			it.sonarrID = series[it.tvdbID].ID
 		}
 	}

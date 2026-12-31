@@ -101,6 +101,7 @@
   .info-links { display: flex; gap: 12px; font-size: 13px; margin-top: 10px; }
   @media (max-width: 520px) { .info-head { flex-direction: column; } .info-head img { width: 120px; } }
   .hint { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 7px 10px; font-size: 13px; margin: 8px 0; }
+  .hint.fine { background: var(--panel2); color: inherit; }
   .err { color: var(--bad); font-size: 13px; margin: 8px 0; }
   .seasons { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-top: 8px; }
   .season { display: flex; gap: 8px; align-items: center; background: var(--panel2); border: 1px solid var(--border);
@@ -155,11 +156,13 @@
   // The page is written in English; browsers set to German get this list. A
   // text that is not in it stays English.
   const DE = {
+    "TheTVDB does not seem to list the season of this title yet. Please try again later.": "TheTVDB scheint die Staffel dieses Titels noch nicht zu führen. Bitte später noch einmal versuchen.",
+    "Already monitored in Sonarr: {0} of {1} episodes are there. Nothing to do.": "Wird in Sonarr schon überwacht: {0} von {1} Folgen sind da. Es ist nichts zu tun.",
+    "Already monitored in Sonarr. Nothing to do.": "Wird in Sonarr schon überwacht. Es ist nichts zu tun.",
     "Match saved:": "Zuordnung gespeichert:",
     "Only save the match": "Nur zuordnen",
     "Already in Sonarr? Save which season “{0}” is, without changing anything there.": "Schon in Sonarr? Speichere, welche Staffel „{0}“ ist, ohne dort etwas zu ändern.",
     "TheTVDB does not seem to list the season of this title yet. Only pick a season if you want exactly that one.": "TheTVDB scheint die Staffel dieses Titels noch nicht zu führen. Nur eine Staffel wählen, wenn du genau diese willst.",
-    "All seasons are already monitored.": "Alle Staffeln werden schon überwacht.",
     "Series are now requested through Sonarr. Please reload the page.": "Serien werden jetzt über Sonarr angefragt. Bitte die Seite neu laden.",
     "This title is no longer on the page. Please reload it.": "Dieser Titel steht nicht mehr auf der Seite. Bitte neu laden.",
     "Request sent, it is still being processed.": "Anfrage gesendet, sie wird noch bearbeitet.",
@@ -616,7 +619,7 @@
       return el("label", { class: "season" + (free(s) ? "" : " off") }, box, t("Season {0}", s.number), el("small", {}, facts.join(" · ")));
     });
     const hint = text => el("div", { class: "hint" }, text);
-    const submit = el("button", { class: "btn", disabled: !boxes.length }, t("Request"));
+    const submit = el("button", { class: "btn" }, t("Request"));
     const errBox = el("div", { class: "err", hidden: true });
     const known = answer.seasons.find(s => s.number === answer.season);
     // For a series Sonarr has under a title the plugin could not match.
@@ -644,7 +647,10 @@
     }
     const body = el("div", { class: "dlg-body" },
       !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
-        : !boxes.length ? hint(t("All seasons are already monitored."))
+        : !boxes.length && answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later."))
+        : !boxes.length ? el("div", { class: "hint fine" }, known && known.total
+            ? t("Already monitored in Sonarr: {0} of {1} episodes are there. Nothing to do.", known.files, known.total)
+            : t("Already monitored in Sonarr. Nothing to do."))
         : answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Only pick a season if you want exactly that one."))
         : !known ? hint(t("It is not known which season this is. Please pick the right one."))
         : answer.guessed ? hint(t("The season is estimated from the previous one. Please check."))
@@ -690,7 +696,7 @@
           el("div", { class: "romaji" }, "AniList: " + item.title),
           series.overview ? el("p", { class: "overview" }, series.overview) : null)),
       body,
-      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), submit));
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, boxes.length ? t("Cancel") : t("Close")), boxes.length ? submit : null));
   }
 
   function openSeriesSearch(item) {

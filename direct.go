@@ -54,10 +54,16 @@ func applyDirect(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 			}
 			continue
 		}
-		if it.tvdbGuess && it.tvdbID == sr.TVDBID {
+		if own := ownSeason(it, sr); own > 0 {
+			season = own
+		}
+		if it.seasonOpen() && it.tvdbID == sr.TVDBID && ownSeason(it, sr) == 0 {
 			p, asked := proofs[it.AniListID]
 			season = p.season
-			if season == 0 && asked && missingSeason(sr, it.tvdbSeason) {
+			if !asked && it.sonarrID > 0 {
+				// Its season may be monitored already: do not offer it yet.
+				it.Lookup = "searching"
+			} else if season == 0 && missingSeason(sr, it.tvdbSeason) {
 				it.Lookup = "unlisted"
 			}
 		} else if missingSeason(sr, season) {

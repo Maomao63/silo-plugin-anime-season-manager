@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- A sequel whose season is still being checked shows "Checking …" instead of "Request", so a season that Sonarr already monitors is not offered.
+- If there is nothing left to request, the dialog says so plainly and has no request button.
+
 ## 0.10.0
 
 - **Add series to Sonarr directly** now covers every series, not only those Silo would not recognise as anime. The page then works with TheTVDB's seasons and episodes, as Sonarr counts them:
