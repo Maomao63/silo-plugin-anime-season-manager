@@ -7,6 +7,7 @@ A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the c
 - **Season overview:** the current and the next season from AniList, most popular first, with cover, genres, studio, start date, episode count and score.
 - **Status at a glance:** in your library, requested, or already monitored by Sonarr or Radarr.
 - **Requests through Silo:** routing, approval and limits apply as usual. The matching season is already selected.
+- **Incomplete TMDB entries:** if TMDB lacks the TheTVDB number, the plugin finds it through Sonarr. Optionally it adds series to Sonarr itself that Silo would not recognise as anime.
 - **Careful matching:** sequels are matched to the right season by their start date. Uncertain titles are left for you to pick by hand, and titles TMDB does not know yet are marked *Not listed*.
 - **Filters:** TV, ONA, films, shorts, title or genre, and "only missing titles".
 - **Direct links** to AniList, MyAnimeList, and the title's page in Sonarr or Radarr.
@@ -41,6 +42,9 @@ If you installed the plugin from a file before, Silo offers no update and no **I
 | **Finish module on** | Switches Season-Finish on. Off by default. |
 | **Sonarr address and API key** | Optional. The address as reachable from the Silo server, for example `http://192.0.2.10:8989`. Both are needed. |
 | **Profile** | The Silo profile that gets the Finish collections. Empty means the first profile of the key's account. |
+| **Add series to Sonarr directly** | Off by default. Allows the plugin to add series to Sonarr, see [below](#incomplete-tmdb-entries). |
+| **Quality profile, Root folder** | Name and path as in Sonarr, for series added directly. May stay empty if Sonarr has only one. |
+| **Search at once** | Whether Sonarr looks for the episodes of such a series right away. On by default. |
 | **Radarr address and API key** | Optional, for example `http://192.0.2.10:7878`. Both are needed. |
 
 Sonarr and Radarr improve the matching, show what they already monitor and add the direct links. The Finish module can stay off for that.
@@ -57,12 +61,29 @@ Every 6 hours, or at once with **Check Finish now**, the plugin looks for anime 
 - A title you remove stays out until its episode count changes. A Finish collection you delete stays deleted.
 - If AniList, Sonarr or Silo cannot be reached, the run stops and changes nothing.
 
+## Incomplete TMDB entries
+
+New anime often have gaps on TMDB, and then a request fails or ends up in the wrong place. With Sonarr set up, the plugin checks a series before it requests it:
+
+| TMDB entry | What happens |
+| --- | --- |
+| Complete | The request goes to Silo. |
+| No TheTVDB number | The plugin finds the number through Sonarr and sends it to Silo with the request. |
+| Not filed as animation | Silo would not recognise it as anime. With **Add series to Sonarr directly** on, the plugin adds it to your Sonarr. With it off, the request goes to Silo unchanged. |
+
+- If the match or the season is not certain, nothing is sent and the page says so.
+- A series that is already in Sonarr is never changed; the page shows a link to it.
+- Series added directly get season folders and the series type *Standard*. Only the requested season is monitored, and new seasons are not.
+- **They bypass Silo's approval and limits and are not in Silo's request list.** The plugin still refuses if Silo reports that the profile may not request or has reached its limit. Only profiles of the account the API key belongs to can do this.
+
+Silo's request search does not show every detail it uses to recognise anime. If it decides differently after all, the page tells you after the request.
+
 ## How titles are matched
 
 AniList has no TMDB numbers, so the plugin looks a title up in this order:
 
 1. the community list [Fribb/anime-lists](https://github.com/Fribb/anime-lists), directly or through the previous season;
-2. your Sonarr and Radarr libraries, then their search (nothing is added there);
+2. your Sonarr and Radarr libraries, then their search;
 3. Silo's own request search.
 
 Only an unambiguous match counts: the same title with the same start date or a fitting year. Titles without a match are tried again every 12 hours. Nothing is ever requested without your click.
@@ -71,7 +92,7 @@ Only an unambiguous match counts: the same title with the same start date or a f
 
 - The plugin contacts AniList, GitHub (for the matching list), your Silo server and, if you set them up, your Sonarr and Radarr. There is no telemetry.
 - Your browser loads covers from AniList and posters from TMDB.
-- Sonarr and Radarr are only read. In Silo the plugin creates the requests you confirm and manages the Finish collections, where it only moves or removes entries it added itself.
+- Radarr is only read. Sonarr is only read too, unless you switch on **Add series to Sonarr directly**; then the plugin adds series you requested, and it never changes or deletes any. In Silo the plugin creates the requests you confirm and manages the Finish collections, where it only moves or removes entries it added itself.
 - API keys are stored in Silo's plugin settings and are not written to the log.
 
 ## Building

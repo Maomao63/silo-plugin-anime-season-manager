@@ -364,12 +364,16 @@ func TestKeyWithoutAddress(t *testing.T) {
 
 // Every message the server sends the page has a German text in the page.
 func TestMessagesTranslated(t *testing.T) {
-	src, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatal(err)
+	var src []byte
+	for _, name := range []string{"main.go", "request.go"} {
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src = append(src, raw...)
 	}
 	found := 0
-	for _, re := range []string{`jsonError\([^"\n]*"([^"]+)"\)`, `return "", "([^"]+)"`, `out\.Warnings, "([^"]+)"`, `"message": "([^"]+)"`} {
+	for _, re := range []string{`jsonError\([^"\n]*"([^"]+)"\)`, `return "", "([^"]+)"`, `out\.Warnings, "([^"]+)"`, `"message": "([^"]+)"`, `refuse\([^"\n]*"([^"]+)"\)`, `"warning"\] = "([^"]+)"`} {
 		for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(string(src), -1) {
 			found++
 			if !strings.Contains(string(indexHTML), `"`+m[1]+`": "`) {
@@ -377,7 +381,7 @@ func TestMessagesTranslated(t *testing.T) {
 			}
 		}
 	}
-	if found < 15 {
+	if found < 28 {
 		t.Errorf("only %d messages found", found)
 	}
 }

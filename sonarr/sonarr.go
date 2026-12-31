@@ -1,5 +1,5 @@
 // Package sonarr reads series and their season statistics from Sonarr's v3
-// API. It only reads; it never changes anything in Sonarr.
+// API. It only reads, except for Add in add.go.
 package sonarr
 
 import (

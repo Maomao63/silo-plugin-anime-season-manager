@@ -54,6 +54,10 @@ type Item struct {
 	// "in_sonarr" and "in_radarr" mean Sonarr or Radarr takes care of it,
 	// requested through Silo or not.
 	Requested string `json:"requested,omitempty"`
+	// RequestFailed: the latest request ended in an error, RequestError is
+	// Silo's reason if it gives one.
+	RequestFailed bool   `json:"request_failed,omitempty"`
+	RequestError  string `json:"request_error,omitempty"`
 
 	// ArrURL is the title's page in Sonarr or Radarr, whichever ArrName says.
 	// Only the account whose API key the plugin uses gets it.
@@ -176,18 +180,26 @@ func requestKey(mediaType string, tmdbID int) string {
 // requestable and the dialog decides from Silo's per-season state.
 func applyRequests(items []Item, requests []silo.Request) {
 	byKey := map[string][]silo.Request{}
+	latest := map[string]silo.Request{} // requests come newest first
 	for _, r := range requests {
+		key := requestKey(r.MediaType, r.TMDBID)
+		if _, ok := latest[key]; !ok {
+			latest[key] = r
+		}
 		if r.Outcome != "" && r.Outcome != "active" {
 			// Declined, failed or cancelled requests do not block a new one.
 			continue
 		}
-		key := requestKey(r.MediaType, r.TMDBID)
 		byKey[key] = append(byKey[key], r)
 	}
 	for i := range items {
 		t := items[i].Target
 		if t == nil {
 			continue
+		}
+		if r := latest[requestKey(t.MediaType, t.TMDBID)]; r.Outcome == "failed" &&
+			(t.MediaType == "movie" || t.Season <= 0 || len(r.Seasons) == 0 || containsSeason(r.Seasons, t.Season)) {
+			items[i].RequestFailed, items[i].RequestError = true, r.LastError
 		}
 		for _, r := range byKey[requestKey(t.MediaType, t.TMDBID)] {
 			if t.MediaType == "series" && (t.Season <= 0 || !containsSeason(r.Seasons, t.Season)) {

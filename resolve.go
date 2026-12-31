@@ -51,8 +51,13 @@ type titleState struct {
 	seasons   map[int]seasonState
 
 	tvdbID        int
+	title         string
 	originalTitle string
+	date          string // YYYY-MM-DD or empty
+	year          int
 	genres        []string
+	requestable   bool   // Silo would take a request
+	reason        string // why not
 }
 
 // miss is a search without a certain hit.
@@ -698,10 +703,16 @@ func (s *server) titleState(ctx context.Context, c *silo.Client, profileID, medi
 		Availability  string   `json:"availability"`
 		Genres        []string `json:"genres"`
 		TVDBID        int      `json:"tvdb_id"`
+		Title         string   `json:"title"`
 		OriginalTitle string   `json:"original_title"`
+		FirstAirDate  string   `json:"first_air_date"`
+		ReleaseDate   string   `json:"release_date"`
+		Year          int      `json:"year"`
 		Request       struct {
-			Status string `json:"status"`
-			State  string `json:"state"`
+			Status      string `json:"status"`
+			State       string `json:"state"`
+			Requestable *bool  `json:"requestable"`
+			Reason      string `json:"reason"`
 		} `json:"request"`
 		Seasons []struct {
 			Number       int    `json:"season_number"`
@@ -723,8 +734,14 @@ func (s *server) titleState(ctx context.Context, c *silo.Client, profileID, medi
 		seasons:   map[int]seasonState{},
 
 		tvdbID:        doc.TVDBID,
+		title:         doc.Title,
 		originalTitle: doc.OriginalTitle,
+		date:          firstNonEmpty(doc.FirstAirDate, doc.ReleaseDate),
+		year:          doc.Year,
 		genres:        doc.Genres,
+		// A series that is partly there can still be asked for.
+		requestable: doc.Request.Requestable == nil || *doc.Request.Requestable || doc.Request.Reason == "already_available",
+		reason:      doc.Request.Reason,
 	}
 	for _, sn := range doc.Seasons {
 		if sn.Number > 0 {

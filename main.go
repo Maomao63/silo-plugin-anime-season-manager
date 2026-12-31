@@ -69,10 +69,13 @@ type server struct {
 	silo              *silo.Client
 	seasonPageEnabled bool
 	finish            finishConfig
+	sonarrAdd         sonarrAddConfig
 	radarr            *radarr.Client
 	finishMu          sync.Mutex
 
 	res resolver
+	// outcomes are the requests of the last minutes.
+	outcomes requestRuns
 
 	profilesMu      sync.Mutex
 	owner           silo.KeyOwner
@@ -122,12 +125,13 @@ func boolField(fields map[string]*structpb.Value, key string, def bool) bool {
 	return def
 }
 
-// configure reads the "silo", "finish" and "radarr" settings entries declared in
+// configure reads the "silo", "finish", "sonarr_add" and "radarr" settings entries declared in
 // manifest.json.
 func (s *server) configure(_ context.Context, entries []*pluginv1.ConfigEntry) error {
 	var apiKey, baseURL string
 	pageEnabled := true
 	finish := finishConfig{}
+	add := sonarrAddConfig{search: true}
 	var sonarrURL, sonarrKey, radarrURL, radarrKey string
 	for _, entry := range entries {
 		fields := entry.GetValue().GetFields()
@@ -141,6 +145,11 @@ func (s *server) configure(_ context.Context, entries []*pluginv1.ConfigEntry) e
 			finish.profile = strings.TrimSpace(fields["profile"].GetStringValue())
 			sonarrURL = strings.TrimSpace(fields["sonarr_url"].GetStringValue())
 			sonarrKey = strings.TrimSpace(fields["sonarr_api_key"].GetStringValue())
+		case "sonarr_add":
+			add.enabled = boolField(fields, "enabled", false)
+			add.profile = strings.TrimSpace(fields["quality_profile"].GetStringValue())
+			add.folder = strings.TrimSpace(fields["root_folder"].GetStringValue())
+			add.search = boolField(fields, "search", true)
 		case "radarr":
 			radarrURL = strings.TrimSpace(fields["url"].GetStringValue())
 			radarrKey = strings.TrimSpace(fields["api_key"].GetStringValue())
@@ -151,6 +160,7 @@ func (s *server) configure(_ context.Context, entries []*pluginv1.ConfigEntry) e
 	s.silo = silo.NewClient(baseURL, apiKey)
 	s.seasonPageEnabled = pageEnabled
 	s.finish = finish
+	s.sonarrAdd = add
 	s.radarr = radarr.NewClient(radarrURL, radarrKey)
 	s.mu.Unlock()
 	s.profilesMu.Lock()
@@ -159,7 +169,7 @@ func (s *server) configure(_ context.Context, entries []*pluginv1.ConfigEntry) e
 	s.res.reset()
 	slog.Info("anime-season: configured", "api_key_set", apiKey != "", "base_url_set", baseURL != "",
 		"season_page", pageEnabled, "finish", finish.enabled, "sonarr_key_set", sonarrKey != "", "sonarr_url_set", sonarrURL != "",
-		"radarr_key_set", radarrKey != "", "radarr_url_set", radarrURL != "")
+		"sonarr_add", add.enabled, "radarr_key_set", radarrKey != "", "radarr_url_set", radarrURL != "")
 	return nil
 }
 
@@ -264,6 +274,8 @@ func (s *server) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*
 		return s.handleFinishRun(ctx, viewer)
 	case req.GetMethod() == http.MethodGet && path == "/api/detail":
 		return s.handleDetail(ctx, viewer, req.GetQuery())
+	case req.GetMethod() == http.MethodGet && path == "/api/request-result":
+		return s.handleRequestResult(ctx, viewer, req.GetQuery())
 	case req.GetMethod() == http.MethodGet && path == "/api/search":
 		return s.handleSearch(ctx, viewer, req.GetQuery())
 	case req.GetMethod() == http.MethodPost && path == "/api/request":
@@ -395,6 +407,11 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 		s.applyStates(profileID, all)
 		s.applySonarrLists(all, arr.series)
 		applyRadarr(all, arr.movies)
+		for _, it := range all {
+			if it.Requested != "" || it.InLibrary {
+				it.RequestFailed, it.RequestError = false, ""
+			}
+		}
 	}
 	mark()
 	if profileID != "" {
@@ -498,83 +515,6 @@ func (s *server) handleSearch(ctx context.Context, viewer httproute.Viewer, q *s
 		return siloError(err), nil
 	}
 	return rawJSON(raw), nil
-}
-
-type requestBody struct {
-	MediaType  string  `json:"media_type"`
-	TMDBID     int     `json:"tmdb_id"`
-	Title      string  `json:"title"`
-	Year       int     `json:"year"`
-	PosterPath string  `json:"poster_path"`
-	Seasons    []int64 `json:"seasons"`
-}
-
-func (s *server) handleRequest(ctx context.Context, viewer httproute.Viewer, req *pluginv1.HandleHTTPRequest) (*pluginv1.HandleHTTPResponse, error) {
-	// The page sends JSON; a cross-site form cannot set this content type
-	// without a CORS preflight, which the host does not answer for us.
-	if !strings.HasPrefix(strings.ToLower(httproute.Header(req, "Content-Type")), "application/json") {
-		return jsonError(http.StatusUnsupportedMediaType, "JSON expected."), nil
-	}
-	profileID, reason := s.actingProfile(ctx, viewer)
-	if profileID == "" {
-		return jsonError(http.StatusForbidden, reason), nil
-	}
-	var body requestBody
-	if err := json.Unmarshal(req.GetBody(), &body); err != nil {
-		return jsonError(http.StatusBadRequest, "Invalid request."), nil
-	}
-	body.Title = strings.TrimSpace(body.Title)
-	if !validMediaType(body.MediaType) || body.TMDBID <= 0 || body.Title == "" || len(body.Title) > 300 || len(body.Seasons) > 200 {
-		return jsonError(http.StatusBadRequest, "Invalid request."), nil
-	}
-	for _, season := range body.Seasons {
-		if season < 1 || season > 500 {
-			return jsonError(http.StatusBadRequest, "Invalid season."), nil
-		}
-	}
-	if body.MediaType == "movie" {
-		body.Seasons = nil
-	}
-	create := silo.CreateRequest{
-		MediaType:  body.MediaType,
-		TMDBID:     body.TMDBID,
-		Title:      body.Title,
-		Year:       body.Year,
-		PosterPath: body.PosterPath,
-		Seasons:    body.Seasons,
-	}
-	// Silo forwards a request to Seerr/Sonarr/Radarr before it answers,
-	// which can take longer than the host gives a plugin route (10 s). The
-	// request must not be cut off halfway, so it runs on its own context
-	// and the page gets an "accepted" answer if it is still running.
-	type result struct {
-		raw []byte
-		err error
-	}
-	done := make(chan result, 1)
-	client := s.client()
-	go func() {
-		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-		defer cancel()
-		raw, err := client.Create(bg, profileID, create)
-		if err != nil {
-			slog.Warn("anime-season: request failed", "media_type", create.MediaType, "tmdb_id", create.TMDBID, "error", err)
-		} else {
-			s.res.forgetState(profileID, create.MediaType, create.TMDBID)
-			slog.Info("anime-season: requested", "media_type", create.MediaType, "tmdb_id", create.TMDBID, "seasons", create.Seasons)
-		}
-		done <- result{raw, err}
-	}()
-	select {
-	case r := <-done:
-		if r.err != nil {
-			return siloError(r.err), nil
-		}
-		return &pluginv1.HandleHTTPResponse{StatusCode: http.StatusCreated, Headers: jsonHeaders(), Body: r.raw}, nil
-	case <-time.After(s.requestWait):
-		raw, _ := json.Marshal(map[string]string{"state": "pending", "message": "Request sent, Silo is still processing it."})
-		return &pluginv1.HandleHTTPResponse{StatusCode: http.StatusAccepted, Headers: jsonHeaders(), Body: raw}, nil
-	}
 }
 
 func jsonHeaders() map[string]string {

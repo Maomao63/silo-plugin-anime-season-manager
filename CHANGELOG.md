@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- A series without a TheTVDB number on TMDB can be requested: the plugin finds the number through Sonarr and sends it to Silo.
+- New, off by default: **Add to Sonarr directly**. A series that Silo would not recognise as anime, because its TMDB entry has no animation genre, is added to your Sonarr instead of being sent to the wrong one.
+- If the match on TheTVDB is not certain, nothing is requested and the page says so.
+- A request that Silo accepts but cannot pass on is shown as an error instead of "Requested". Requests that failed are marked *Request failed*.
+- The page points out when Silo did not recognise a requested series as anime.
+
 ## 0.8.1
 
 - A requested title that is in Sonarr or Radarr always shows "In Sonarr" or "In Radarr" instead of "Downloading", also when Sonarr monitors only single episodes or does not list the season yet.

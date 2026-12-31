@@ -199,6 +199,7 @@ type Request struct {
 	State     string  `json:"state"`
 	Outcome   string  `json:"outcome"`
 	Seasons   []int64 `json:"seasons"`
+	LastError string  `json:"last_error"` // only for administrators
 }
 
 // MyRequests lists the profile's requests, newest first (at most 500).
@@ -251,6 +252,7 @@ func (c *Client) Search(ctx context.Context, profileID, query, mediaType string)
 type CreateRequest struct {
 	MediaType  string  `json:"media_type"`
 	TMDBID     int     `json:"tmdb_id"`
+	TVDBID     int     `json:"tvdb_id,omitempty"` // only when TMDB lacks it
 	Title      string  `json:"title"`
 	Year       int     `json:"year,omitempty"`
 	PosterPath string  `json:"poster_path,omitempty"`

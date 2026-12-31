@@ -54,6 +54,7 @@
   .badge.ok { color: var(--accent); border-color: rgba(143,227,197,.5); }
   .badge.req { color: var(--info); border-color: rgba(155,191,255,.5); }
   .badge.unlisted { color: #f3c969; border-color: rgba(243,201,105,.5); }
+  .badge.failed { color: var(--bad); }
   .badge.score { margin-left: auto; }
   .body { padding: 8px 9px 9px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
   .clamp1, .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
@@ -147,6 +148,22 @@
   // The page is written in English; browsers set to German get this list. A
   // text that is not in it stays English.
   const DE = {
+    "This title is already being requested.": "Dieser Titel wird gerade schon angefragt.",
+    "Added to Sonarr directly, because Silo would not have recognised it as anime:": "Direkt in Sonarr angelegt, weil Silo den Titel nicht als Anime erkannt hätte:",
+    "No certain match on TheTVDB was found, so nothing was requested. Please add the title in Sonarr by hand.": "Bei TheTVDB wurde kein eindeutiger Treffer gefunden, deshalb wurde nichts angefragt. Bitte den Titel von Hand in Sonarr anlegen.",
+    "Sonarr cannot be reached, so nothing was requested. Please try again later.": "Sonarr ist nicht erreichbar, deshalb wurde nichts angefragt. Bitte später noch einmal versuchen.",
+    "Silo accepted the request but could not pass it on, so nothing will be downloaded.": "Silo hat die Anfrage angenommen, konnte sie aber nicht weitergeben. Es wird nichts geladen.",
+    "Silo does not allow a request for this title right now.": "Silo lässt für diesen Titel gerade keine Anfrage zu.",
+    "This title is already in Sonarr. Nothing was changed.": "Dieser Titel ist schon in Sonarr. Es wurde nichts geändert.",
+    "This title is in Sonarr, but it is not monitored there. Nothing was changed.": "Dieser Titel ist in Sonarr, wird dort aber nicht überwacht. Es wurde nichts geändert.",
+    "The quality profile for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.": "Das Qualitätsprofil für neue Serien fehlt oder existiert in Sonarr nicht. Ein Admin muss es in den Plugin-Einstellungen berichtigen.",
+    "The root folder for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.": "Der Stammordner für neue Serien fehlt oder existiert in Sonarr nicht. Ein Admin muss ihn in den Plugin-Einstellungen berichtigen.",
+    "Sonarr did not add the title.": "Sonarr hat den Titel nicht angelegt.",
+    "Sonarr did not confirm the title. Please check there before you try again.": "Sonarr hat den Titel nicht bestätigt. Bitte dort nachsehen, bevor du es noch einmal versuchst.",
+    "Silo did not recognise this title as anime and may have sent it to another Sonarr. Please check.": "Silo hat diesen Titel nicht als Anime erkannt und ihn vielleicht an ein anderes Sonarr geschickt. Bitte prüfen.",
+    "Request failed": "Anfrage fehlgeschlagen",
+    "The last request failed.": "Die letzte Anfrage ist fehlgeschlagen.",
+    "Open in {0}": "In {0} öffnen",
     "Sonarr or Radarr has an API key but no address in the plugin settings, so it is not used.": "Für Sonarr oder Radarr ist in den Plugin-Einstellungen ein API-Schlüssel, aber keine Adresse eingetragen. Die Verbindung wird deshalb nicht genutzt.",
     "A check is already running.": "Die Prüfung läuft gerade schon.",
     "About {0}": "Infos zu {0}",
@@ -326,7 +343,7 @@
     t.textContent = text;
     t.className = "toast show" + (bad ? " bad" : "");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.className = "toast"; }, 4500);
+    toastTimer = setTimeout(() => { t.className = "toast"; }, bad ? 12000 : 4500);
   }
 
   async function api(path, options) {
@@ -335,7 +352,9 @@
     try { body = await res.json(); } catch (_) { /* empty */ }
     if (!res.ok) {
       const msg = (body && (body.error || body.detail || body.title)) || (t("Error {0}", res.status));
-      throw new Error(t(msg));
+      const err = new Error(t(msg) + (body && body.error && body.detail ? " (" + body.detail + ")" : ""));
+      if (body && body.arr_url) { err.arrURL = body.arr_url; err.arrName = body.arr_name; }
+      throw err;
     }
     return body;
   }
@@ -415,6 +434,7 @@
     if (item.in_library) badges.push(el("span", { class: "badge ok" }, item.target && item.target.media_type === "series" ? t("In library") : t("Available")));
     if (item.requested) badges.push(el("span", { class: "badge req" }, STATE_LABEL[item.requested] || t("Requested")));
     if (!item.requested && item.lookup === "unlisted") badges.push(el("span", { class: "badge unlisted" }, t("Not listed")));
+    if (item.request_failed) badges.push(el("span", { class: "badge failed", title: item.request_error || null }, t("Request failed")));
     if (item.score) badges.push(el("span", { class: "badge score" }, item.score + "%"));
     return badges;
   }
@@ -518,6 +538,7 @@
         el("div", { class: "romaji" }, "AniList: " + item.title),
         detail.overview ? el("p", { class: "overview" }, detail.overview) : null));
     const body = el("div", { class: "dlg-body" });
+    if (item.request_failed) body.append(el("div", { class: "err" }, t("The last request failed.") + (item.request_error ? " (" + item.request_error + ")" : "")));
     const errBox = el("div", { class: "err", hidden: true });
     const submit = el("button", { class: "btn" }, t("Request"));
     const foot = el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), submit);
@@ -574,21 +595,32 @@
       }
       submit.disabled = true; submit.textContent = t("Sending …"); errBox.hidden = true;
       try {
-        const answer = await api(BASE + "api/request", {
+        let answer = await api(BASE + "api/request", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({
-            media_type: target.media_type, tmdb_id: target.tmdb_id, title,
+            media_type: target.media_type, tmdb_id: target.tmdb_id, anilist_id: item.anilist_id, title,
             year: Number(year) || 0, poster_path: detail.poster_path || "", seasons,
           }),
         });
-        closeDialog();
-        toast((answer && answer.message ? t(answer.message) + " " : t("Requested") + ": ") + title + (seasons.length ? " (" + t("Season {0}", seasons.join(", ")) + ")" : ""));
-        item.requested = "pending";
+        // Slow requests: ask how it ended, for as long as the plugin tries.
+        for (let i = 0; i < 45 && answer && answer.state === "running"; i++) {
+          await new Promise(done => setTimeout(done, 3000));
+          answer = await api(BASE + "api/request-result?media_type=" + encodeURIComponent(target.media_type) + "&tmdb_id=" + encodeURIComponent(target.tmdb_id));
+        }
+        if (submit.isConnected) closeDialog(); // it may show another title by now
+        toast((answer && answer.message ? t(answer.message) + " " : t("Requested") + ": ") + title + (seasons.length ? " (" + t("Season {0}", seasons.join(", ")) + ")" : "")
+          + (answer && answer.warning ? ". " + t(answer.warning) : ""), !!(answer && answer.warning));
+        item.requested = answer && answer.state === "in_sonarr" ? "in_sonarr" : "pending";
+        if (answer && answer.arr_url) { item.arr_url = answer.arr_url; item.arr_name = answer.arr_name; }
+        item.request_failed = false;
         if (!item.target) item.target = target;
         renderGrid();
       } catch (e) {
-        errBox.hidden = false; errBox.textContent = e.message;
+        if (!dlg.open || !submit.isConnected) toast(title + ": " + e.message, true);
+        errBox.hidden = false;
+        errBox.replaceChildren(e.message, /^https?:\/\//i.test(e.arrURL || "")
+          ? el("div", {}, el("a", { href: e.arrURL, target: "_blank", rel: "noopener noreferrer" }, t("Open in {0}", e.arrName))) : "");
         submit.disabled = false; submit.textContent = t("Request");
       }
     });

@@ -46,7 +46,7 @@ func TestCatalogReadsBack(t *testing.T) {
 		t.Errorf("%+v", e.Binaries)
 	}
 	schema := e.Manifest.GetGlobalConfigSchema()
-	if len(schema) != 3 || !schema[0].GetAdminForm().GetFields()[0].GetSecret() {
+	if len(schema) != 4 || !schema[0].GetAdminForm().GetFields()[0].GetSecret() {
 		t.Errorf("settings lost: %d", len(schema))
 	}
 }
