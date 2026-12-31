@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.4
+
+- Tidier covers: every tag has its fixed place. The format is at the top left, the score at the top right. At the bottom, centred, are two lines on every card: whether the series is there, and its state, for example "In Sonarr · 0/24 ep.".
+
 ## 0.10.3
 
 - The page keeps itself up to date: it asks every 15 seconds while it is open, and at once when you close a dialog or come back to the tab. Before, you had to reload it.
