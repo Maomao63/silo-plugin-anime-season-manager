@@ -24,6 +24,10 @@
   [hidden] { display: none !important; }
   .finishbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
   .finishbar .btn { width: auto; margin: 0; padding: 7px 14px; }
+  .option { display: block; margin-top: 12px; }
+  .option select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; font: inherit; color: inherit;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; }
+  .option option { background: var(--panel2); }
   .finishmsg { color: var(--muted); font-size: 14px; }
   .notice { background: var(--warn-bg); color: var(--warn); border: 1px solid #5a4a26;
     border-radius: var(--radius); padding: 10px 14px; margin: 0 0 14px; }
@@ -126,6 +130,9 @@
   <h1>Anime Season Manager</h1>
   <p class="sub" id="sub" data-t>Data from AniList · sorted by popularity</p>
   <div id="notices"></div>
+  <div class="finishbar" id="sonarrbar" hidden>
+    <button type="button" class="btn info" id="sonarrOptions" data-t>Sonarr options</button>
+  </div>
   <div class="finishbar" id="finishbar" hidden>
     <button type="button" class="btn info" id="finishRun" data-t>Check Finish now</button>
     <span class="finishmsg" id="finishMsg"></span>
@@ -148,6 +155,20 @@
   // The page is written in English; browsers set to German get this list. A
   // text that is not in it stays English.
   const DE = {
+    "Sonarr options": "Sonarr-Optionen",
+    "For series that the plugin adds to Sonarr itself, because Silo would not recognise them as anime.": "Für Serien, die das Plugin selbst in Sonarr anlegt, weil Silo sie nicht als Anime erkennen würde.",
+    "Quality profile": "Qualitätsprofil",
+    "Root folder": "Stammordner",
+    "Please choose …": "Bitte wählen …",
+    "Save": "Speichern",
+    "Saved.": "Gespeichert.",
+    "Loading from Sonarr …": "Wird aus Sonarr geladen …",
+    "Only an admin may change this.": "Nur ein Admin darf das ändern.",
+    "Adding series to Sonarr is switched off in the plugin settings.": "Das Anlegen in Sonarr ist in den Plugin-Einstellungen ausgeschaltet.",
+    "Sonarr cannot be reached right now.": "Sonarr ist gerade nicht erreichbar.",
+    "Please pick a quality profile and a root folder.": "Bitte ein Qualitätsprofil und einen Stammordner wählen.",
+    "The Sonarr settings cannot be read or saved right now. Please try again later.": "Die Sonarr-Einstellungen können gerade nicht gelesen oder gespeichert werden. Bitte später noch einmal versuchen.",
+    "No valid quality profile or root folder is chosen for new series. An admin can pick them on this page under Sonarr options.": "Für neue Serien ist kein gültiges Qualitätsprofil oder kein gültiger Stammordner gewählt. Ein Admin kann beides auf dieser Seite unter „Sonarr-Optionen“ auswählen.",
     "This title is already being requested.": "Dieser Titel wird gerade schon angefragt.",
     "Added to Sonarr directly, because Silo would not have recognised it as anime:": "Direkt in Sonarr angelegt, weil Silo den Titel nicht als Anime erkannt hätte:",
     "No certain match on TheTVDB was found, so nothing was requested. Please add the title in Sonarr by hand.": "Bei TheTVDB wurde kein eindeutiger Treffer gefunden, deshalb wurde nichts angefragt. Bitte den Titel von Hand in Sonarr anlegen.",
@@ -156,8 +177,6 @@
     "Silo does not allow a request for this title right now.": "Silo lässt für diesen Titel gerade keine Anfrage zu.",
     "This title is already in Sonarr. Nothing was changed.": "Dieser Titel ist schon in Sonarr. Es wurde nichts geändert.",
     "This title is in Sonarr, but it is not monitored there. Nothing was changed.": "Dieser Titel ist in Sonarr, wird dort aber nicht überwacht. Es wurde nichts geändert.",
-    "The quality profile for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.": "Das Qualitätsprofil für neue Serien fehlt oder existiert in Sonarr nicht. Ein Admin muss es in den Plugin-Einstellungen berichtigen.",
-    "The root folder for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.": "Der Stammordner für neue Serien fehlt oder existiert in Sonarr nicht. Ein Admin muss ihn in den Plugin-Einstellungen berichtigen.",
     "Sonarr did not add the title.": "Sonarr hat den Titel nicht angelegt.",
     "Sonarr did not confirm the title. Please check there before you try again.": "Sonarr hat den Titel nicht bestätigt. Bitte dort nachsehen, bevor du es noch einmal versuchst.",
     "Silo did not recognise this title as anime and may have sent it to another Sonarr. Please check.": "Silo hat diesen Titel nicht als Anime erkannt und ihn vielleicht an ein anderes Sonarr geschickt. Bitte prüfen.",
@@ -698,6 +717,7 @@
       return;
     }
     $("finishbar").hidden = !state.data.finish_enabled;
+    $("sonarrbar").hidden = !state.data.sonarr_options;
     if (state.data.disabled) {
       $("notices").replaceChildren(el("div", { class: "notice" }, t("The season page is switched off in the plugin settings.")));
       for (const id of ["tabs", "grid"]) $(id).replaceChildren();
@@ -714,6 +734,46 @@
     renderGrid();
     pollLater();
   }
+  $("sonarrOptions").addEventListener("click", async () => {
+    loadingDialog(t("Loading from Sonarr …"));
+    let options;
+    try {
+      options = await api(BASE + "api/sonarr-options");
+    } catch (e) {
+      errorDialog(e.message);
+      return;
+    }
+    const select = (label, values, chosen) => {
+      const input = el("select", {},
+        chosen ? null : el("option", { value: "", selected: true, disabled: true }, t("Please choose …")),
+        values.map(v => el("option", { value: v, selected: v === chosen }, v)));
+      return { input, row: el("label", { class: "option" }, label, input) };
+    };
+    const profile = select(t("Quality profile"), options.profiles, options.profile);
+    const folder = select(t("Root folder"), options.folders, options.folder);
+    const errBox = el("div", { class: "err", hidden: true });
+    const save = el("button", { class: "btn" }, t("Save"));
+    save.addEventListener("click", async () => {
+      save.disabled = true; errBox.hidden = true;
+      try {
+        await api(BASE + "api/sonarr-options", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ profile: profile.input.value, folder: folder.input.value }),
+        });
+        closeDialog();
+        toast(t("Saved."));
+      } catch (e) {
+        errBox.hidden = false; errBox.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    openDialog(el("div", { class: "dlg-head" }, el("h2", {}, t("Sonarr options"))),
+      el("div", { class: "dlg-body" },
+        el("div", { class: "hint" }, t("For series that the plugin adds to Sonarr itself, because Silo would not recognise them as anime.")),
+        profile.row, folder.row, errBox),
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Cancel")), save));
+  });
   $("finishRun").addEventListener("click", async () => {
     const btn = $("finishRun");
     btn.disabled = true;

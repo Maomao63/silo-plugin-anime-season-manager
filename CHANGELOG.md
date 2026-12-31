@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- The quality profile and root folder for series added directly are now picked from lists that come from Sonarr: on the page, under **Sonarr options** (admins only). Silo's settings form cannot show such lists, so the two text fields there are gone. Values already saved there keep working until you pick something.
+
 ## 0.9.0
 
 - A series without a TheTVDB number on TMDB can be requested: the plugin finds the number through Sonarr and sends it to Silo.

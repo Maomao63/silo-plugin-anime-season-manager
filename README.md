@@ -43,7 +43,6 @@ If you installed the plugin from a file before, Silo offers no update and no **I
 | **Sonarr address and API key** | Optional. The address as reachable from the Silo server, for example `http://192.0.2.10:8989`. Both are needed. |
 | **Profile** | The Silo profile that gets the Finish collections. Empty means the first profile of the key's account. |
 | **Add series to Sonarr directly** | Off by default. Allows the plugin to add series to Sonarr, see [below](#incomplete-tmdb-entries). |
-| **Quality profile, Root folder** | Name and path as in Sonarr, for series added directly. May stay empty if Sonarr has only one. |
 | **Search at once** | Whether Sonarr looks for the episodes of such a series right away. On by default. |
 | **Radarr address and API key** | Optional, for example `http://192.0.2.10:7878`. Both are needed. |
 
@@ -73,6 +72,7 @@ New anime often have gaps on TMDB, and then a request fails or ends up in the wr
 
 - If the match or the season is not certain, nothing is sent and the page says so.
 - A series that is already in Sonarr is never changed; the page shows a link to it.
+- Pick the quality profile and root folder on the page under **Sonarr options**; the lists come from your Sonarr. Only admins see the button. If Sonarr has just one of each, you need not pick anything.
 - Series added directly get season folders and the series type *Standard*. Only the requested season is monitored, and new seasons are not.
 - **They bypass Silo's approval and limits and are not in Silo's request list.** The plugin still refuses if Silo reports that the profile may not request or has reached its limit. Only profiles of the account the API key belongs to can do this.
 

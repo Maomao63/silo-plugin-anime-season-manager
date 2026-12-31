@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -217,13 +218,20 @@ func TestRequestedFor(t *testing.T) {
 	}
 }
 
-type memStore struct{ m map[string][]byte }
+type memStore struct {
+	mu sync.Mutex
+	m  map[string][]byte
+}
 
 func (s *memStore) ReadInstanceState(_ context.Context, key string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	v, ok := s.m[key]
 	return v, ok, nil
 }
 func (s *memStore) WriteInstanceState(_ context.Context, key string, v []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.m[key] = v
 	return nil
 }

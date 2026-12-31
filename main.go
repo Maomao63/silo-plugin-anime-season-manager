@@ -274,6 +274,8 @@ func (s *server) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*
 		return s.handleFinishRun(ctx, viewer)
 	case req.GetMethod() == http.MethodGet && path == "/api/detail":
 		return s.handleDetail(ctx, viewer, req.GetQuery())
+	case path == "/api/sonarr-options" && (req.GetMethod() == http.MethodGet || req.GetMethod() == http.MethodPost):
+		return s.handleSonarrOptions(ctx, viewer, req)
 	case req.GetMethod() == http.MethodGet && path == "/api/request-result":
 		return s.handleRequestResult(ctx, viewer, req.GetQuery())
 	case req.GetMethod() == http.MethodGet && path == "/api/search":
@@ -346,6 +348,8 @@ type seasonsResponse struct {
 	Viewer        string       `json:"viewer,omitempty"`
 	Warnings      []string     `json:"warnings,omitempty"`
 	FinishEnabled bool         `json:"finish_enabled"`
+	// SonarrOptions: this viewer may choose how series are added to Sonarr.
+	SonarrOptions bool `json:"sonarr_options,omitempty"`
 	// Resolving: titles are still being looked up; the page asks again.
 	Resolving bool `json:"resolving,omitempty"`
 }
@@ -353,6 +357,8 @@ type seasonsResponse struct {
 func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*pluginv1.HandleHTTPResponse, error) {
 	began := time.Now()
 	out := seasonsResponse{Viewer: firstNonEmpty(viewer.ProfileName, viewer.UserName), FinishEnabled: s.finishSettings().enabled}
+	add, sc := s.addSettings()
+	out.SonarrOptions = viewer.Admin && add.enabled && sc.Configured()
 	entries, err := s.mapping.Entries(ctx)
 	if err != nil {
 		slog.Warn("anime-season: mapping", "error", err)

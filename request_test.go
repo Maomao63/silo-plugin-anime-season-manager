@@ -129,7 +129,8 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 	s.mapping.SetURL(siloSrv.URL + "/mapping")
 	s.now = func() time.Time { return time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC) }
 	s.host = func() presenceChecker { return fakeHost{} }
-	s.state = func() stateStore { return &memStore{m: map[string][]byte{}} }
+	store := &memStore{m: map[string][]byte{}}
+	s.state = func() stateStore { return store }
 	var entries []*pluginv1.ConfigEntry
 	for key, fields := range map[string]map[string]any{
 		"silo":       {"api_key": "sa_test", "base_url": siloSrv.URL},
@@ -317,7 +318,7 @@ func TestAddRefusals(t *testing.T) {
 	// Several profiles and none named; a name that does not exist.
 	for _, cfg := range []map[string]any{{"enabled": true}, {"enabled": true, "quality_profile": "Nope"}, {"enabled": true, "quality_profile": "Anime HD", "root_folder": "/else"}} {
 		s, f := requestServer(t, cfg)
-		if msg, _ := refused(t, s, f, meraBody); !strings.Contains(msg, "plugin settings") {
+		if msg, _ := refused(t, s, f, meraBody); !strings.Contains(msg, "Sonarr options") {
 			t.Error(msg)
 		}
 	}

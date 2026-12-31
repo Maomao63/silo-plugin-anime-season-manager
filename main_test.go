@@ -30,7 +30,7 @@ func TestManifestLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := m.GetHttpRoutes()
-	if len(routes) != 3 || routes[2].GetPath() != "/api/finish-run" || !routes[0].GetNavigable() || routes[0].GetNavigationKind() != "user" || routes[0].GetAccess() != "authenticated" {
+	if len(routes) != 4 || routes[2].GetPath() != "/api/finish-run" || !routes[0].GetNavigable() || routes[0].GetNavigationKind() != "user" || routes[0].GetAccess() != "authenticated" {
 		t.Fatalf("routes: %+v", routes)
 	}
 }
@@ -365,7 +365,7 @@ func TestKeyWithoutAddress(t *testing.T) {
 // Every message the server sends the page has a German text in the page.
 func TestMessagesTranslated(t *testing.T) {
 	var src []byte
-	for _, name := range []string{"main.go", "request.go"} {
+	for _, name := range []string{"main.go", "request.go", "addtarget.go"} {
 		raw, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

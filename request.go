@@ -418,21 +418,18 @@ func pickSeasons(it *Item, sr sonarr.Series, own int, st titleState, picked []in
 }
 
 func (s *server) addToSonarr(ctx context.Context, sc *sonarr.Client, cfg sonarrAddConfig, sr sonarr.Series, seasons []int, profileID string, body requestBody) (*pluginv1.HandleHTTPResponse, error) {
-	profiles, err := sc.QualityProfiles(ctx)
+	cfg, err := s.withTarget(ctx, cfg)
+	if err != nil {
+		return nil, settingsUnreadable(err)
+	}
+	profiles, folders, err := sonarrChoices(ctx, sc)
 	if err != nil {
 		return nil, sonarrDown()
 	}
-	folders, err := sc.RootFolders(ctx)
-	if err != nil {
-		return nil, sonarrDown()
-	}
-	profile, ok := choose(profiles, func(p sonarr.Profile) bool { return strings.EqualFold(p.Name, cfg.profile) }, cfg.profile == "")
-	if !ok {
-		return nil, refuse(http.StatusConflict, "The quality profile for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.")
-	}
-	folder, ok := choose(folders, func(f string) bool { return strings.TrimRight(f, "/") == strings.TrimRight(cfg.folder, "/") }, cfg.folder == "")
-	if !ok {
-		return nil, refuse(http.StatusConflict, "The root folder for new series is missing or does not exist in Sonarr. An admin has to correct it in the plugin settings.")
+	profile, okProfile := pickProfile(profiles, cfg.profile)
+	folder, okFolder := pickFolder(folders, cfg.folder)
+	if !okProfile || !okFolder {
+		return nil, refuse(http.StatusConflict, "No valid quality profile or root folder is chosen for new series. An admin can pick them on this page under Sonarr options.")
 	}
 	err = sc.Add(ctx, sr.TVDBID, sonarr.AddOptions{QualityProfileID: profile.ID, RootFolder: folder, Seasons: seasons, Search: cfg.search})
 	s.res.series.reset()
