@@ -206,6 +206,15 @@ func (s *server) fileRequest(ctx context.Context, c *silo.Client, profileID stri
 	if create.MediaType == "series" && made.IsAnime != nil && !*made.IsAnime {
 		out["warning"] = "Silo did not recognise this title as anime and may have sent it to another Sonarr. Please check."
 	}
+	// A request that still waits for approval has not reached Sonarr.
+	if create.MediaType == "series" && out["state"] != "pending" {
+		switch s.completeSeason(ctx, c, profileID, body) {
+		case completeDone:
+			out["message"] = "Requested. The whole season is now monitored in Sonarr:"
+		case completeFailed:
+			out["warning"] = "Sonarr only monitors part of the season, and this could not be changed. Please check there."
+		}
+	}
 	return jsonResponse(http.StatusCreated, out)
 }
 
@@ -328,7 +337,7 @@ func (s *server) seasonItem(ctx context.Context, aniListID int) *Item {
 // TMDB title that was picked.
 func (s *server) matchSeries(ctx context.Context, sc *sonarr.Client, it *Item, tmdbID int, st titleState) (sonarr.Series, int, error) {
 	var sr sonarr.Series
-	season, byID := 0, false
+	byID := false
 	ids := []int{st.tvdbID}
 	if st.tvdbID == 0 {
 		ids = []int{it.tvdbID}
@@ -345,9 +354,6 @@ func (s *server) matchSeries(ctx context.Context, sc *sonarr.Client, it *Item, t
 			return sr, 0, sonarrDown()
 		}
 		sr, byID = hit, true
-		if id == it.tvdbID && !it.tvdbGuess {
-			season = it.tvdbSeason
-		}
 	}
 	if !byID {
 		m := &savedMatch{MediaType: "series"}
@@ -366,10 +372,6 @@ func (s *server) matchSeries(ctx context.Context, sc *sonarr.Client, it *Item, t
 		}
 		sr = hit
 	}
-	if season == 0 && grade(it, seriesCandidate(sr)) > 0 {
-		season = 1 // the title's own start is what matched
-	}
-
 	picked := candidate{titles: []string{st.title, st.originalTitle}, date: st.date, year: st.year, genres: st.genres}
 	switch t := it.Target; {
 	case sr.TMDBID > 0:
@@ -382,7 +384,7 @@ func (s *server) matchSeries(ctx context.Context, sc *sonarr.Client, it *Item, t
 	default:
 		return sr, 0, unclearMatch()
 	}
-	return sr, season, nil
+	return sr, ownSeason(it, sr), nil
 }
 
 // pickSeasons translates the picked TMDB seasons into TheTVDB's. The two sites

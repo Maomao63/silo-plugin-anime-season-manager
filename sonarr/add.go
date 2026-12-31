@@ -12,7 +12,8 @@ import (
 	"strconv"
 )
 
-// This file holds the only call that changes anything in Sonarr.
+// This file adds series; monitor.go holds the only other call that changes
+// anything in Sonarr.
 
 // ErrExists means Sonarr already has the series.
 var ErrExists = errors.New("sonarr: series already exists")

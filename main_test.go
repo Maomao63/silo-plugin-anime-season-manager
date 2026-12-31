@@ -399,7 +399,7 @@ func TestMessagesTranslated(t *testing.T) {
 		src = append(src, raw...)
 	}
 	found := 0
-	for _, re := range []string{`jsonError\([^"\n]*"([^"]+)"\)`, `return "", "([^"]+)"`, `out\.Warnings, "([^"]+)"`, `"message": "([^"]+)"`, `refuse\([^"\n]*"([^"]+)"\)`, `"warning"\] = "([^"]+)"`} {
+	for _, re := range []string{`jsonError\([^"\n]*"([^"]+)"\)`, `return "", "([^"]+)"`, `out\.Warnings, "([^"]+)"`, `"message": "([^"]+)"`, `"message"\] = "([^"]+)"`, `refuse\([^"\n]*"([^"]+)"\)`, `"warning"\] = "([^"]+)"`} {
 		for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(string(src), -1) {
 			found++
 			if !strings.Contains(string(indexHTML), `"`+m[1]+`": "`) {

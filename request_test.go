@@ -28,7 +28,9 @@ type requestFixture struct {
 	addBody  string
 	creates  []string // bodies Silo got
 	adds     []string // bodies Sonarr got
-	arrCalls int
+	episodes string   // Sonarr's episodes of series 9
+	updates  []string // changed series Sonarr got
+	putCode  int
 	hold     chan struct{} // when set, Silo's answer waits for it
 }
 
@@ -55,6 +57,7 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		library: `[]`,
 		lookup:  meraLookup,
 		addCode: http.StatusCreated,
+		putCode: http.StatusAccepted,
 		addBody: `{"id":9,"tvdbId":486194,"title":"Mera × Death: The Strange Love Between Me and the Reaper","titleSlug":"486194"}`,
 	}
 	siloSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,7 +103,6 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		body, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.arrCalls++
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v3/series":
 			_, _ = w.Write([]byte(f.library))
@@ -110,6 +112,15 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 				return
 			}
 			_, _ = w.Write([]byte(f.lookup))
+		case "GET /api/v3/series/9":
+			var list []json.RawMessage
+			_ = json.Unmarshal([]byte(f.library), &list)
+			_, _ = w.Write(list[0])
+		case "GET /api/v3/episode":
+			_, _ = w.Write([]byte(f.episodes))
+		case "PUT /api/v3/series/9":
+			f.updates = append(f.updates, string(body))
+			w.WriteHeader(f.putCode)
 		case "GET /api/v3/qualityprofile":
 			_, _ = w.Write([]byte(`[{"id":20,"name":"Anime HD"},{"id":22,"name":"Anime Japanese"}]`))
 		case "GET /api/v3/rootfolder":
@@ -199,8 +210,8 @@ func TestCompleteTitleGoesToSiloUnchanged(t *testing.T) {
 	if code, out := call(t, s, "POST", "/api/request", meraBody); code != http.StatusCreated {
 		t.Fatalf("%d %v", code, out)
 	}
-	if c, a := f.counts(); c != 1 || a != 0 || strings.Contains(f.creates[0], "tvdb_id") || f.arrCalls != 0 {
-		t.Fatalf("silo %v, sonarr %v (%d calls)", f.creates, f.adds, f.arrCalls)
+	if c, a := f.counts(); c != 1 || a != 0 || strings.Contains(f.creates[0], "tvdb_id") || len(f.updates) != 0 {
+		t.Fatalf("silo %v, sonarr %v %v", f.creates, f.adds, f.updates)
 	}
 }
 

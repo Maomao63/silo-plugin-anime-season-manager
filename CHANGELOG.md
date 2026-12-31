@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+
+- With **Add series to Sonarr directly** on, the plugin checks a season after requesting it through Silo. If TMDB lists fewer episodes than TheTVDB, Silo monitors only those and leaves the season off; the plugin now switches the whole season on, so later episodes are not missed.
+
 ## 0.9.2
 
 - Silo's settings form no longer shows empty text fields for the quality profile and root folder. Pick both on the page under **Sonarr options**.
