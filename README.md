@@ -2,6 +2,14 @@
 
 A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the current and the next anime season, tells you what you already have, and lets you request the rest.
 
+<p>
+  <img src="https://img.shields.io/badge/Silo-Plugin%20API%20v1-AA5CC3?labelColor=black" alt="Silo plugin API v1">
+  <a href="https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/latest"><img src="https://img.shields.io/github/v/release/Maomao63/silo-plugin-anime-season-manager?label=Release&labelColor=black&color=00A4DC" alt="Latest release"></a>
+  <a href="https://github.com/Maomao63/silo-plugin-anime-season-manager/releases"><img src="https://img.shields.io/github/downloads/Maomao63/silo-plugin-anime-season-manager/total?label=Downloads&labelColor=black&color=AA5CC3" alt="Downloads"></a>
+  <a href="https://github.com/Maomao63/silo-plugin-anime-season-manager/stargazers"><img src="https://img.shields.io/github/stars/Maomao63/silo-plugin-anime-season-manager?style=flat&label=Stars&labelColor=black&color=f2b84b" alt="Stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Maomao63/silo-plugin-anime-season-manager?label=License&labelColor=black&color=555" alt="License Apache-2.0"></a>
+</p>
+
 ## Features
 
 - **Season overview:** the current and the next season from AniList, most popular first, with cover, genres, studio, start date, episode count and score.
