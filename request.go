@@ -175,6 +175,7 @@ func (s *server) fileRequest(ctx context.Context, c *silo.Client, profileID stri
 		}
 	}
 	raw, err := c.Create(ctx, profileID, create)
+	s.res.forgetMine()
 	if err != nil {
 		slog.Warn("anime-season: request failed", "media_type", create.MediaType, "tmdb_id", create.TMDBID, "error", err)
 		return siloError(err)

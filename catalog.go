@@ -86,6 +86,7 @@ type Item struct {
 	tvdbSeason int
 	noSeason   bool // TMDB has no such season; look for a title of its own
 	sonarrID   int  // of the series in Sonarr, for a guessed season
+	sonarrMark string
 	tvdbGuess  bool // from a prequel: the season is not certain
 	// specialID: the series under whose specials (season 0) TheTVDB lists it,
 	// after specialOffset others (0 also when the list does not say).

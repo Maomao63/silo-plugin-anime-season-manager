@@ -25,8 +25,11 @@ const (
 	matchTTL      = 30 * 24 * time.Hour // found titles
 	missTTL       = 12 * time.Hour      // searched, nothing certain found
 	stateTTL      = 10 * time.Minute
-	errorTTL      = 5 * time.Minute // pause after a failed lookup
-	arrTTL        = 2 * time.Minute // Sonarr and Radarr lists
+	errorTTL      = 5 * time.Minute  // pause after a failed lookup
+	mineTTL       = 30 * time.Second // the profile's requests in Silo
+	specialTTL    = time.Minute      // a switch of an episode that has not aired shows in no list
+	arrTTL        = 10 * time.Second // Sonarr and Radarr lists; the open page asks every 15 s
+	arrErrorTTL   = time.Minute      // when one does not answer
 	resolveBudget = 5 * time.Minute
 	resolveJobs   = 3 // parallel lookups
 )
@@ -86,6 +89,48 @@ type resolver struct {
 
 	series arrCache[sonarr.Series]
 	movies arrCache[radarr.Movie]
+
+	mine      map[string]ownRequests // profile
+	mineStamp int                    // raised by every request, so an older answer is not kept
+}
+
+// ownRequests are the requests of a profile in Silo.
+type ownRequests struct {
+	list  []silo.Request
+	until time.Time
+}
+
+// myRequests keeps the profile's requests for a moment: Silo hands them out in
+// pages, and every open page asks again and again.
+func (s *server) myRequests(ctx context.Context, profileID string) ([]silo.Request, error) {
+	r := &s.res
+	r.mu.Lock()
+	known, stamp := r.mine[profileID], r.mineStamp
+	r.mu.Unlock()
+	if s.now().Before(known.until) {
+		return known.list, nil
+	}
+	list, err := s.client().MyRequests(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.mineStamp == stamp {
+		if r.mine == nil {
+			r.mine = map[string]ownRequests{}
+		}
+		r.mine[profileID] = ownRequests{list: list, until: s.now().Add(mineTTL)}
+	}
+	return list, nil
+}
+
+// forgetMine makes the next page read the requests again.
+func (r *resolver) forgetMine() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.mine = nil
+	r.mineStamp++
 }
 
 // reset drops everything that depends on the settings.
@@ -96,6 +141,7 @@ func (r *resolver) reset() {
 	r.mu.Unlock()
 	r.series.reset()
 	r.movies.reset()
+	r.forgetMine()
 }
 
 func stateKey(profileID, mediaType string, tmdbID int) string {
@@ -127,6 +173,13 @@ func (c *arrCache[T]) reset() {
 	c.list, c.until = nil, time.Time{}
 }
 
+// expire makes the next get ask again; without an answer the list stays.
+func (c *arrCache[T]) expire() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.until = time.Time{}
+}
+
 // get returns the list, or the last known one when the service does not
 // answer.
 func (c *arrCache[T]) get(ctx context.Context, now func() time.Time, name string, load func(context.Context) (map[int]T, error)) map[int]T {
@@ -140,10 +193,10 @@ func (c *arrCache[T]) get(ctx context.Context, now func() time.Time, name string
 	list, err := load(ctx)
 	if err != nil {
 		slog.Warn("anime-season: "+name+" list", "error", err)
-	} else {
-		c.list = list
+		c.until = now().Add(arrErrorTTL)
+		return c.list
 	}
-	c.until = now().Add(arrTTL)
+	c.list, c.until = list, now().Add(arrTTL)
 	return c.list
 }
 
@@ -449,7 +502,7 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 	queued := map[string]bool{}
 	for _, it := range items {
 		// Only its episodes tell the state of a special, so also when it is there.
-		recheck := it.Direct && it.special() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until)
+		recheck := it.Direct && it.special() && r.proofDue(now, it)
 		if it.Requested != "" && !onlyInArr(it.Requested) && !recheck {
 			continue
 		}
@@ -461,7 +514,7 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 				queued[key] = true
 				continue
 			}
-			if it.seasonOpen() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until) {
+			if r.proofDue(now, it) {
 				jobs = append(jobs, *it)
 				queued[key] = true
 				continue
@@ -470,7 +523,7 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 				continue
 			}
 			queued[key] = true
-		} else if it.seasonOpen() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until) {
+		} else if r.proofDue(now, it) {
 			// Sonarr's episodes tell the season, also without a TMDB title.
 		} else if !searchable(it.Format) || now.Before(r.misses[missKey(profileID, it.AniListID)].retry) {
 			continue
@@ -544,6 +597,12 @@ func (s *server) resolveOne(ctx context.Context, c *silo.Client, gen int, profil
 		s.loadSonarrProof(ctx, gen, &it)
 	}
 	if it.Target != nil {
+		s.res.mu.Lock()
+		known := s.now().Before(s.res.states[stateKey(profileID, it.Target.MediaType, it.Target.TMDBID)].until)
+		s.res.mu.Unlock()
+		if known && it.Direct && it.special() {
+			return // its episodes are read often, Silo need not be asked each time
+		}
 		st, err := s.titleState(ctx, c, profileID, it.Target.MediaType, it.Target.TMDBID)
 		if err != nil {
 			slog.Warn("anime-season: title state", "tmdb_id", it.Target.TMDBID, "error", err)
@@ -557,6 +616,15 @@ func (s *server) resolveOne(ctx context.Context, c *silo.Client, gen int, profil
 		}
 		// No such season: it may be listed under its own title. The state is
 		// refreshed far more often than that is worth asking.
+		s.res.mu.Lock()
+		wait := s.now().Before(s.res.misses[missKey(profileID, it.AniListID)].retry)
+		s.res.mu.Unlock()
+		if wait {
+			return
+		}
+	}
+	if it.Target == nil && it.seasonOpen() {
+		// It was due for its episodes; the search has its own, longer pause.
 		s.res.mu.Lock()
 		wait := s.now().Before(s.res.misses[missKey(profileID, it.AniListID)].retry)
 		s.res.mu.Unlock()

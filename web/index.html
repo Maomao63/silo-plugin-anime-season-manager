@@ -173,6 +173,7 @@
     "This is a special.": "Das ist ein Special.",
     "In Sonarr these are episodes {0} to {1} of the specials; {2} of {3} are there.": "In Sonarr sind das die Folgen {0} bis {1} der Specials, {2} von {3} sind vorhanden.",
     "In Sonarr this is episode {0} of the specials; {2} of {3} are there.": "In Sonarr ist das Folge {0} der Specials, {2} von {3} ist vorhanden.",
+    "Its first episode is there. How many there will be is not known yet.": "Die erste Folge ist da. Wie viele es werden, steht noch nicht fest.",
     "TheTVDB does not list the others yet.": "Die übrigen führt TheTVDB noch nicht.",
     "Is this the right series for “{0}”? Save it, without changing anything in Sonarr.": "Ist das die richtige Serie für „{0}“? Speichere sie, ohne in Sonarr etwas zu ändern.",
     "Nothing to do.": "Es ist nichts zu tun.",
@@ -669,6 +670,7 @@
         : t("In Sonarr this is episode {0} of the specials; {2} of {3} are there.", sp.from, last, sp.files, sp.total));
       if (sp.total && sp.files >= sp.total) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("Nothing to do."));
       if (sp.wanted) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("The missing ones are monitored. Nothing to do."));
+      if (!sp.total && sp.files) return el("div", { class: "hint fine" }, t("This is a special.") + " " + t("Its first episode is there. How many there will be is not known yet."));
       if (sp.waiting) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("TheTVDB does not list the others yet."));
       return hint(t("This is a special.") + facts + " " + (series.in_sonarr
         ? t("The plugin does not request specials. Please switch the episodes on in Sonarr by hand.")
@@ -707,10 +709,13 @@
         if (submit.isConnected) closeDialog(); // it may show another title by now
         toast(t(done.message) + " " + series.title + " (" + t("Season {0}", seasons.join(", ")) + ")" + (done.warning ? ". " + t(done.warning) : ""), !!done.warning);
         // Only the anime's own season changes what its card shows.
-        if (!answer.season || seasons.includes(answer.season)) item.requested = done.state;
-        if (done.arr_url) { item.arr_url = done.arr_url; item.arr_name = done.arr_name; }
-        item.lookup = "";
+        const shown = current(item);
+        if (!answer.season || seasons.includes(answer.season)) shown.requested = done.state;
+        if (done.arr_url) { shown.arr_url = done.arr_url; shown.arr_name = done.arr_name; }
+        shown.lookup = "";
+        sentCount++;
         renderGrid();
+        refresh();
       } catch (e) {
         if (!dlg.open || !submit.isConnected) toast(series.title + ": " + e.message, true);
         errBox.hidden = false;
@@ -828,9 +833,12 @@
         if (submit.isConnected) closeDialog(); // it may show another title by now
         toast((answer && answer.message ? t(answer.message) + " " : t("Requested") + ": ") + title + (seasons.length ? " (" + t("Season {0}", seasons.join(", ")) + ")" : "")
           + (answer && answer.warning ? ". " + t(answer.warning) : ""), !!(answer && answer.warning));
-        item.requested = "pending";
-        item.request_failed = false;
-        if (!item.target) item.target = target;
+        const shown = current(item);
+        shown.requested = "pending";
+        shown.request_failed = false;
+        if (!shown.target) shown.target = target;
+        sentIds.set(item.anilist_id, Date.now() + 2 * 60 * 1000);
+        sentCount++;
         renderGrid();
       } catch (e) {
         if (!dlg.open || !submit.isConnected) toast(title + ": " + e.message, true);
@@ -888,27 +896,47 @@
   $("filter").addEventListener("input", e => { state.filter = e.target.value.trim().toLowerCase(); renderGrid(); });
   $("missingOnly").addEventListener("change", e => { state.missingOnly = e.target.checked; renderGrid(); });
 
-  // Titles the list does not know yet are looked up in the background; ask
-  // again until that is done, but never redraw under an open dialog.
-  let polls = 0;
+  // The page follows Sonarr by itself: it asks again every 15 seconds, sooner
+  // while titles are still being looked up, and at once when a dialog closes or
+  // the tab is looked at again. It never redraws under an open dialog.
+  let polls = 0, pollTimer, polling = false, pollAgain = false, sentCount = 0;
+  // Requests sent from this page, until Silo's list shows them.
+  const sentIds = new Map();
+  // The item in the newest data: the page may have been loaded again meanwhile.
+  const current = item => state.data.seasons.flatMap(s => s.items).find(i => i.anilist_id === item.anilist_id) || item;
   function pollLater() {
-    if (!state.data || !state.data.resolving || polls >= 60) return;
-    setTimeout(async () => {
-      if (dlg.open || document.hidden) { pollLater(); return; }
-      polls++;
-      try {
-        const data = await api(BASE + "api/seasons");
-        if (!dlg.open && !data.disabled) {
-          // A request sent meanwhile may not be in this answer yet.
-          const sent = new Set(state.data.seasons.flatMap(s => s.items).filter(i => i.requested === "pending").map(i => i.anilist_id));
-          for (const s of data.seasons) for (const i of s.items) if (!i.requested && sent.has(i.anilist_id)) i.requested = "pending";
-          state.data = data;
-          renderGrid();
-        }
-      } catch (_) { /* next round */ }
-      pollLater();
-    }, 3000);
+    clearTimeout(pollTimer);
+    if (!state.data || state.data.disabled) return;
+    pollTimer = setTimeout(refresh, state.data.resolving && polls < 60 ? 3000 : 15000);
   }
+  async function refresh() {
+    if (polling) { pollAgain = true; return; }
+    if (!state.data || state.data.disabled) return;
+    if (dlg.open || document.hidden) { pollLater(); return; }
+    polling = true;
+    polls = state.data.resolving ? polls + 1 : 0;
+    const sentBefore = sentCount;
+    try {
+      const data = await api(BASE + "api/seasons");
+      // An answer from before a request would take its state back.
+      if (!dlg.open && !data.disabled && sentCount === sentBefore) {
+        // A request sent just now may not be in this answer yet.
+        for (const s of data.seasons) for (const i of s.items) {
+          const until = sentIds.get(i.anilist_id);
+          if (!until) continue;
+          if (i.requested || i.request_failed || Date.now() > until) sentIds.delete(i.anilist_id);
+          else i.requested = "pending";
+        }
+        const changed = JSON.stringify(data) !== JSON.stringify(state.data);
+        state.data = data;
+        if (changed) { renderTabs(); renderGrid(); }
+      }
+    } catch (_) { /* next round */ }
+    polling = false;
+    if (pollAgain) { pollAgain = false; refresh(); } else pollLater();
+  }
+  dlg.addEventListener("close", refresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
   async function load() {
     try {

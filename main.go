@@ -406,7 +406,7 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 	out.CanRequest, out.RequestReason = profileID != "", reason
 	var requests []silo.Request
 	if profileID != "" {
-		if requests, err = s.client().MyRequests(ctx, profileID); err != nil {
+		if requests, err = s.myRequests(ctx, profileID); err != nil {
 			slog.Warn("anime-season: my requests", "error", err)
 		}
 	}

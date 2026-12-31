@@ -69,7 +69,8 @@ func proveSeason(it *Item, guess int, st titleState) (int, seasonProof) {
 // that airs on the sequel's start day.
 type sonarrProof struct {
 	until     time.Time
-	season    int // 0: no such episode
+	mark      string // of the series when the episodes were read
+	season    int    // 0: no such episode
 	monitored bool
 	hasFile   bool
 	special   specialState // only for a special
@@ -92,6 +93,13 @@ func (it *Item) seasonOpen() bool {
 	return it.tvdbID > 0 && (it.tvdbGuess || it.tvdbSeason == 0)
 }
 
+// proofDue: the episodes of the title's series are to be read, for the first
+// time or because Sonarr changed something. The caller holds r.mu.
+func (r *resolver) proofDue(now time.Time, it *Item) bool {
+	p := r.proofs[it.AniListID]
+	return it.seasonOpen() && it.sonarrID > 0 && (!now.Before(p.until) || p.mark != it.sonarrMark)
+}
+
 // loadSonarrProof reads the episodes of a sequel's series when Sonarr has it.
 func (s *server) loadSonarrProof(ctx context.Context, gen int, it *Item) {
 	if !it.seasonOpen() {
@@ -110,7 +118,10 @@ func (s *server) loadSonarrProof(ctx context.Context, gen int, it *Item) {
 	if it.special() {
 		p.special = specialEpisodes(it, episodes)
 	}
-	p.until = s.now().Add(stateTTL)
+	p.mark, p.until = sr.Mark, s.now().Add(stateTTL)
+	if it.Direct && it.special() {
+		p.until = s.now().Add(specialTTL)
+	}
 	if err != nil {
 		slog.Warn("anime-season: sonarr episodes", "title", it.Title, "error", err)
 		p.until = s.now().Add(errorTTL)
@@ -133,7 +144,7 @@ func (s *server) applySonarrLists(items []*Item, series map[int]sonarr.Series) {
 	defer s.res.mu.Unlock()
 	for _, it := range items {
 		if it.seasonOpen() {
-			it.sonarrID = series[it.tvdbID].ID
+			it.sonarrID, it.sonarrMark = series[it.tvdbID].ID, series[it.tvdbID].Mark
 		}
 	}
 	applySonarr(items, series, s.res.proofs)

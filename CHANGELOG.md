@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.3
+
+- The page keeps itself up to date: it asks every 15 seconds while it is open, and at once when you close a dialog or come back to the tab. Before, you had to reload it.
+- Cards of specials follow Sonarr right away. They could show an old state for up to ten minutes while the dialog already had the new one.
+- A special that is there no longer asks to be switched on when AniList names no episode count yet.
+
 ## 0.10.2
 
 With **Add series to Sonarr directly** on:

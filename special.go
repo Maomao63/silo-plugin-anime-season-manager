@@ -74,7 +74,7 @@ func applySpecial(it *Item, sr sonarr.Series, proof sonarrProof, asked bool) {
 	switch {
 	case it.Total > 0 && it.Files >= it.Total:
 		it.Requested = "available"
-	case sr.Monitored && st.wanted:
+	case sr.Monitored && st.wanted, it.Total == 0 && st.files > 0 && st.missing == 0:
 		it.Requested = "in_sonarr"
 	default:
 		it.Lookup = "special"

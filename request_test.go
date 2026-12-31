@@ -30,6 +30,9 @@ type requestFixture struct {
 	creates     []string // bodies Silo got
 	adds        []string // bodies Sonarr got
 	episodes    string   // Sonarr's episodes of series 9
+	mineReads   int
+	searches    int      // Silo's, by title
+	reads       int      // how often they were read
 	updates     []string // changed series Sonarr got
 	putCode     int
 	commands    []string // searches Sonarr got
@@ -88,8 +91,10 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		case r.URL.Path == "/api/v2/profiles":
 			_, _ = w.Write([]byte(`{"items":[{"id":"p1"}]}`))
 		case r.URL.Path == "/api/v2/requests/mine":
+			f.mineReads++
 			_, _ = w.Write([]byte(f.mine))
 		case r.URL.Path == "/api/v2/requests/search":
+			f.searches++
 			_, _ = w.Write([]byte(`{"results":[{"media_type":"series","tmdb_id":77,"title":"Mera × Death","year":2027,"release_date":"2027-01-05"}]}`))
 		case strings.HasPrefix(r.URL.Path, "/api/v2/requests/detail/series/"):
 			if f.detail == "" {
@@ -127,6 +132,7 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 			_ = json.Unmarshal([]byte(f.library), &list)
 			_, _ = w.Write(list[0])
 		case "GET /api/v3/episode":
+			f.reads++
 			_, _ = w.Write([]byte(f.episodes))
 		case "PUT /api/v3/series/9":
 			f.updates = append(f.updates, string(body))

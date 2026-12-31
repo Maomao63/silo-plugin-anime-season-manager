@@ -240,3 +240,123 @@ func TestSpecialDialogDetails(t *testing.T) {
 		}
 	}
 }
+
+// The card follows Sonarr at once: a change there shows in the next answer,
+// and as long as nothing changes the episodes are not read again and again.
+func TestSpecialFollowsSonarr(t *testing.T) {
+	s, f := specialServer(t)
+	now := s.now()
+	s.now = func() time.Time { return now }
+	set := func(library, episodes string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.library, f.episodes = library, episodes
+	}
+	empty := strings.ReplaceAll(strings.ReplaceAll(specialEpList, `"hasFile":true`, `"hasFile":false`), `"monitored":true`, `"monitored":false`)
+	set(strings.Replace(specialLibrary, `"episodeFileCount":4`, `"episodeFileCount":0`, 1), empty)
+	if it, _ := nextItem(t, s); it.Lookup != "special" || it.Files != 0 || it.Total != 3 {
+		t.Fatalf("%+v", it)
+	}
+	now = now.Add(15 * time.Second)
+	if nextItem(t, s); f.reads != 1 {
+		t.Errorf("read %d times without a change", f.reads)
+	}
+	set(specialLibrary, specialEpList)
+	now = now.Add(15 * time.Second)
+	if it, _ := nextItem(t, s); it.Requested != "available" || it.Files != 3 {
+		t.Errorf("after the download: %+v", it)
+	}
+	// Switching an episode off that has not aired changes no number.
+	set(specialLibrary, empty)
+	now = now.Add(61 * time.Second)
+	if it, _ := nextItem(t, s); it.Lookup != "special" {
+		t.Errorf("after a minute: %+v", it)
+	}
+}
+
+// AniList names no episode count yet, but the episode is there.
+func TestSpecialThereWithoutACount(t *testing.T) {
+	s, f := specialServer(t)
+	f.media = strings.Replace(specialMedia, `"episodes":3`, `"episodes":null`, 1)
+	if it, _ := nextItem(t, s); it.Requested != "in_sonarr" || it.Total != 0 {
+		t.Errorf("%+v", it)
+	}
+	_, out := call(t, s, "GET", "/api/series?anilist_id=5", "")
+	if sp, _ := out["special"].(map[string]any); sp == nil || sp["files"] != float64(1) || sp["wanted"] != false {
+		t.Errorf("%v", out)
+	}
+}
+
+// The dialog reads Sonarr afresh; the card must not fall behind it.
+func TestCardFollowsTheDialog(t *testing.T) {
+	s, f := specialServer(t)
+	f.library = strings.Replace(specialLibrary, `"episodeFileCount":4`, `"episodeFileCount":0`, 1)
+	f.episodes = strings.ReplaceAll(specialEpList, `"hasFile":true`, `"hasFile":false`)
+	if it, _ := nextItem(t, s); it.Files != 0 {
+		t.Fatalf("%+v", it)
+	}
+	f.mu.Lock()
+	f.library, f.episodes = specialLibrary, specialEpList
+	f.mu.Unlock()
+	call(t, s, "GET", "/api/series?anilist_id=5", "")
+	if it, _ := nextItem(t, s); it.Requested != "available" {
+		t.Errorf("%+v", it)
+	}
+}
+
+// The open page asks every 15 seconds. That must stay cheap.
+func TestPollingIsCheap(t *testing.T) {
+	s, f := specialServer(t) // without a TMDB title
+	now := s.now()
+	s.now = func() time.Time { return now }
+	nextItem(t, s)
+	searches := f.searches
+	now = now.Add(61 * time.Second)
+	if nextItem(t, s); f.reads != 2 || f.searches != searches {
+		t.Errorf("episodes read %d times, searched %d and then %d times", f.reads, searches, f.searches)
+	}
+	reads := f.mineReads
+	now = now.Add(15 * time.Second)
+	if nextItem(t, s); f.mineReads != reads {
+		t.Errorf("own requests read again after 15 s")
+	}
+	now = now.Add(31 * time.Second)
+	if nextItem(t, s); f.mineReads != reads+1 {
+		t.Errorf("own requests read %d times, before %d", f.mineReads, reads)
+	}
+	// A new request shows at once.
+	call(t, s, "POST", "/api/request", `{"media_type":"movie","tmdb_id":77,"title":"Film"}`)
+	if nextItem(t, s); f.mineReads != reads+2 {
+		t.Errorf("not read again after a request")
+	}
+
+	// Through Silo the episodes of a special are not shown.
+	s, f = requestServer(t, nil)
+	f.media, f.mapping, f.library, f.episodes = specialMedia, specialMapping, specialLibrary, specialEpList
+	later := s.now()
+	s.now = func() time.Time { return later }
+	nextItem(t, s)
+	reads = f.reads
+	later = later.Add(61 * time.Second)
+	if nextItem(t, s); f.reads != reads {
+		t.Errorf("read every minute through Silo too")
+	}
+}
+
+// "Already monitored" means the card was behind: it must catch up.
+func TestCardFollowsARefusal(t *testing.T) {
+	s, f := requestServer(t, addOn)
+	f.library = meraLibrary
+	if it, _ := nextItem(t, s); it.Requested != "" {
+		t.Fatalf("%+v", it)
+	}
+	f.mu.Lock()
+	f.library = strings.Replace(meraLibrary, `1,"monitored":false`, `1,"monitored":true`, 1)
+	f.mu.Unlock()
+	if code, _ := call(t, s, "POST", "/api/series", meraDirect); code != http.StatusConflict {
+		t.Fatal(code)
+	}
+	if it, _ := nextItem(t, s); it.Requested != "in_sonarr" {
+		t.Errorf("%+v", it)
+	}
+}

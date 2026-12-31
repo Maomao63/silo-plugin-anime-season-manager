@@ -40,6 +40,9 @@ type Series struct {
 	Genres     []string
 	Overview   string
 	Seasons    []SeasonStats
+	// Mark changes when files or switches of the series change in Sonarr, its
+	// specials included.
+	Mark string
 }
 
 // Season returns the statistics of season n.
@@ -158,6 +161,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 			SeasonNumber int  `json:"seasonNumber"`
 			Monitored    bool `json:"monitored"`
 			Statistics   struct {
+				EpisodeCount      int `json:"episodeCount"` // aired and monitored, or there
 				EpisodeFileCount  int `json:"episodeFileCount"`
 				TotalEpisodeCount int `json:"totalEpisodeCount"`
 			} `json:"statistics"`
@@ -178,6 +182,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 		for _, alt := range r.AlternateTitles {
 			s.AltTitles = append(s.AltTitles, alt.Title)
 		}
+		s.Mark = fmt.Sprintf("%t%v", r.Monitored, r.Seasons)
 		for _, sn := range r.Seasons {
 			if sn.SeasonNumber <= 0 {
 				continue

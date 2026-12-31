@@ -289,6 +289,7 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 	if err != nil {
 		return sonarrAway(err), nil
 	}
+	s.res.series.expire() // the card must not fall behind what the dialog shows
 	var sr sonarr.Series
 	ok := false
 	if picked, _ := strconv.Atoi(queryString(q, "tvdb_id")); picked > 0 {
@@ -435,6 +436,7 @@ func (s *server) requestSeries(ctx context.Context, sc *sonarr.Client, cfg sonar
 	if err != nil {
 		return nil, sonarrDown()
 	}
+	s.res.series.expire()
 	sr, have := library[body.TVDBID]
 	if !have {
 		sr, err = sc.LookupID(ctx, body.TVDBID)
