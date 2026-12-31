@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2
+
+With **Add series to Sonarr directly** on:
+
+- A special that TheTVDB lists under a series' specials (season 0) shows the state of its own episodes in Sonarr. Before, it counted as missing even if its episodes were there.
+- The dialog says that the title is a special and which episodes it is. It no longer claims that TheTVDB does not list it, and no longer offers the regular seasons for it. Specials are not requested by the plugin; switch them on in Sonarr.
+
 ## 0.10.1
 
 - A sequel whose season is still being checked shows "Checking …" instead of "Request", so a season that Sonarr already monitors is not offered.

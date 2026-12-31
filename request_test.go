@@ -34,6 +34,8 @@ type requestFixture struct {
 	putCode     int
 	commands    []string // searches Sonarr got
 	commandCode int
+	media       string        // AniList's titles of the next season
+	mapping     string        // the community list
 	episodeOff  []string      // single episodes switched off
 	hold        chan struct{} // when set, Silo's answer waits for it
 }
@@ -64,6 +66,8 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		putCode:     http.StatusAccepted,
 		commandCode: http.StatusCreated,
 		episodes:    `[]`,
+		media:       `{"id":5,"format":"TV","title":{"romaji":"Mera×Death: Shinigami to Boku no Ijou na Koi","native":"メラ×デス 死神と僕の異常な恋"},"synonyms":["Mera × Death: The Strange Love Between Me and the Reaper"],"startDate":{"year":2027,"month":1,"day":5}}`,
+		mapping:     `[{"anilist_id":1,"mal_id":1}]`,
 		addBody:     `{"id":9,"tvdbId":486194,"title":"Mera × Death: The Strange Love Between Me and the Reaper","titleSlug":"486194"}`,
 	}
 	siloSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,11 +78,11 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		case r.URL.Path == "/anilist":
 			media := ""
 			if strings.Contains(string(body), `"WINTER"`) {
-				media = `{"id":5,"format":"TV","title":{"romaji":"Mera×Death: Shinigami to Boku no Ijou na Koi","native":"メラ×デス 死神と僕の異常な恋"},"synonyms":["Mera × Death: The Strange Love Between Me and the Reaper"],"startDate":{"year":2027,"month":1,"day":5}}`
+				media = f.media
 			}
 			_, _ = w.Write([]byte(`{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[` + media + `]}}}`))
 		case r.URL.Path == "/mapping":
-			_, _ = w.Write([]byte(`[{"anilist_id":1,"mal_id":1}]`))
+			_, _ = w.Write([]byte(f.mapping))
 		case r.URL.Path == "/api/v2/account/me":
 			_, _ = w.Write([]byte(`{"id":"1"}`))
 		case r.URL.Path == "/api/v2/profiles":

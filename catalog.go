@@ -73,7 +73,8 @@ type Item struct {
 	// Lookup tells why an item has no target, or that TMDB lists its series
 	// but neither the new season nor a title of its own: "searching" (still being
 	// looked up), "unlisted" (TMDB does not list it yet) or "unclear"
-	// (similar titles, none certain).
+	// (similar titles, none certain). In direct mode also "special": TheTVDB
+	// lists it under a series' specials, which are not requested.
 	Lookup string `json:"lookup,omitempty"`
 
 	// sequel: AniList names a prequel, so a title match must be exact in
@@ -86,6 +87,10 @@ type Item struct {
 	noSeason   bool // TMDB has no such season; look for a title of its own
 	sonarrID   int  // of the series in Sonarr, for a guessed season
 	tvdbGuess  bool // from a prequel: the season is not certain
+	// specialID: the series under whose specials (season 0) TheTVDB lists it,
+	// after specialOffset others (0 also when the list does not say).
+	specialID     int
+	specialOffset int
 }
 
 // SeasonView is one season section of the page.
@@ -153,6 +158,9 @@ func buildItem(m anilist.Media, entries map[int]mapping.Entry) Item {
 	if m.Format != "MOVIE" {
 		item.tvdbID, item.tvdbSeason, _ = tvdbTarget(m, entries)
 		item.tvdbGuess = item.tvdbID > 0 && entries[m.ID].TVDBID == 0
+		if e := entries[m.ID]; e.Special {
+			item.specialID, item.specialOffset = e.TVDBID, e.TVDBOffset
+		}
 	}
 	if item.Genres == nil {
 		item.Genres = []string{}

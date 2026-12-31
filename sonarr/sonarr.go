@@ -99,6 +99,7 @@ func (c *Client) Series(ctx context.Context) (map[int]Series, error) {
 type Episode struct {
 	ID        int    `json:"id"`
 	Season    int    `json:"seasonNumber"`
+	Number    int    `json:"episodeNumber"`
 	AirDate   string `json:"airDate"` // YYYY-MM-DD, empty when unknown
 	Monitored bool   `json:"monitored"`
 	HasFile   bool   `json:"hasFile"`

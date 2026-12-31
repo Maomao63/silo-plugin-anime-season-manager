@@ -51,7 +51,14 @@ func applyDirect(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 		if !ok {
 			if it.tvdbID == 0 && it.Target == nil {
 				it.Lookup = lookup
+			} else if it.special() {
+				it.Lookup = "special"
 			}
+			continue
+		}
+		if it.special() && it.tvdbID == sr.TVDBID {
+			p, asked := proofs[it.AniListID]
+			applySpecial(it, sr, p, asked)
 			continue
 		}
 		if own := ownSeason(it, sr); own > 0 {
@@ -208,6 +215,33 @@ type seasonView struct {
 	Monitored bool `json:"monitored"`
 }
 
+// specialView is a special's part of season 0. Total is 0 when Sonarr does not
+// tell which episodes it is.
+type specialView struct {
+	From   int  `json:"from"`
+	Files  int  `json:"files"`
+	Total  int  `json:"total"`
+	Wanted bool `json:"wanted"`
+	// Waiting: the rest is not listed yet, so there is nothing to switch on.
+	Waiting bool `json:"waiting"`
+}
+
+func (s *server) viewSpecial(ctx context.Context, sc *sonarr.Client, it *Item, sr sonarr.Series) *specialView {
+	if sr.ID == 0 {
+		return &specialView{}
+	}
+	episodes, err := sc.Episodes(ctx, sr.ID)
+	if err != nil {
+		slog.Warn("anime-season: sonarr episodes", "title", it.Title, "error", err)
+	}
+	st := specialEpisodes(it, episodes)
+	if st.from == 0 {
+		return &specialView{}
+	}
+	return &specialView{From: st.from, Files: st.files, Total: it.Episodes,
+		Wanted: sr.Monitored && st.wanted, Waiting: st.missing == 0 && st.files < it.Episodes}
+}
+
 func viewSeries(sc *sonarr.Client, sr sonarr.Series, in bool) seriesView {
 	v := seriesView{TVDBID: sr.TVDBID, Title: sr.Title, Year: sr.Year, Overview: sr.Overview, InSonarr: in}
 	if in {
@@ -282,6 +316,8 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 		Guessed bool         `json:"guessed"`
 		// Missing: TheTVDB does not seem to list the title's season yet.
 		Missing bool `json:"missing"`
+		// Special: the title is not a season but some of the specials.
+		Special *specialView `json:"special,omitempty"`
 	}{Seasons: []seasonView{}}
 	if !ok {
 		return jsonOK(out)
@@ -292,6 +328,10 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 	}
 	v := viewSeries(sc, sr, in)
 	out.Series = &v
+	if it.specialID == sr.TVDBID {
+		out.Special = s.viewSpecial(ctx, sc, it, sr)
+		return jsonOK(out)
+	}
 	out.Season, out.Guessed = s.seasonOf(ctx, sc, it, sr)
 	out.Missing = out.Season == 0 && (it.sequel || missingSeason(sr, ownSeason(it, sr)))
 	for _, sn := range sr.Seasons {
@@ -332,7 +372,8 @@ type seriesRequest struct {
 	AniListID int   `json:"anilist_id"`
 	TVDBID    int   `json:"tvdb_id"`
 	Seasons   []int `json:"seasons"`
-	// Link only stores which series and season the title is.
+	// Link only stores which series and season the title is; season 0 leads a
+	// special back to its own series.
 	Link bool `json:"link"`
 }
 
@@ -356,7 +397,7 @@ func (s *server) handleSeriesRequest(ctx context.Context, viewer httproute.Viewe
 		return jsonError(http.StatusBadRequest, "Please pick at least one season."), nil
 	}
 	for _, n := range body.Seasons {
-		if n < 1 {
+		if n < 0 || n == 0 && !body.Link {
 			return jsonError(http.StatusBadRequest, "Invalid season."), nil
 		}
 	}
@@ -377,6 +418,15 @@ func (s *server) requestSeries(ctx context.Context, sc *sonarr.Client, cfg sonar
 	it := s.seasonItem(ctx, body.AniListID)
 	if it == nil || !directItem(it) {
 		return nil, refuse(http.StatusNotFound, "This title is no longer on the page. Please reload it.")
+	}
+	if it.specialID == body.TVDBID {
+		if body.Link && body.Seasons[0] == 0 {
+			if !it.special() {
+				s.storePick(ctx, it, 0, 0) // back from a wrong series
+			}
+			return jsonResponse(http.StatusOK, map[string]string{"state": "linked", "message": "Match saved:"}), nil
+		}
+		return nil, refuse(http.StatusConflict, "This is a special, which Sonarr keeps outside the regular seasons. Please switch it on in Sonarr by hand.")
 	}
 	// Sonarr takes a series back as a whole, so two changes must not overlap.
 	s.arrWrite.Lock()
@@ -531,6 +581,7 @@ func (s *server) storePick(ctx context.Context, it *Item, tvdbID, season int) {
 	}
 	m.PickedTVDB, m.PickedSeason, m.Found = tvdbID, season, s.now()
 	r.matches[it.AniListID] = m
+	delete(r.proofs, it.AniListID) // read from the series matched before
 	gen := r.gen
 	r.mu.Unlock()
 	s.saveMatches(ctx, gen)

@@ -72,6 +72,7 @@ type sonarrProof struct {
 	season    int // 0: no such episode
 	monitored bool
 	hasFile   bool
+	special   specialState // only for a special
 }
 
 func proveEpisode(it *Item, episodes []sonarr.Episode) sonarrProof {
@@ -106,6 +107,9 @@ func (s *server) loadSonarrProof(ctx context.Context, gen int, it *Item) {
 	s.mu.RUnlock()
 	episodes, err := sc.Episodes(ctx, sr.ID)
 	p := proveEpisode(it, episodes)
+	if it.special() {
+		p.special = specialEpisodes(it, episodes)
+	}
 	p.until = s.now().Add(stateTTL)
 	if err != nil {
 		slog.Warn("anime-season: sonarr episodes", "title", it.Title, "error", err)

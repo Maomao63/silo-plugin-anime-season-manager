@@ -30,6 +30,10 @@ type Entry struct {
 	TMDBSeason int   // season of TMDBTV this entry is, 0 when unknown
 	TVDBID     int
 	TVDBSeason int
+	// Special: TheTVDB files it under the specials (season 0) of the series.
+	// TVDBSeason 0 alone also stands for an unknown season.
+	Special    bool
+	TVDBOffset int // episodes of the TVDB season before its first one
 }
 
 // HasTMDB reports whether the entry names any TMDB title.
@@ -43,9 +47,12 @@ type rawEntry struct {
 		Movie []int `json:"movie"`
 	} `json:"themoviedb_id"`
 	Season *struct {
-		TVDB int `json:"tvdb"`
-		TMDB int `json:"tmdb"`
+		TVDB *int `json:"tvdb"`
+		TMDB int  `json:"tmdb"`
 	} `json:"season"`
+	Offset *struct {
+		TVDB int `json:"tvdb"`
+	} `json:"episode_offset"`
 }
 
 // Parse reads the list and indexes it by AniList ID.
@@ -68,7 +75,13 @@ func Parse(r io.Reader) (map[int]Entry, error) {
 		}
 		if e.Season != nil {
 			entry.TMDBSeason = e.Season.TMDB
-			entry.TVDBSeason = e.Season.TVDB
+			if n := e.Season.TVDB; n != nil {
+				entry.TVDBSeason = *n
+				entry.Special = *n == 0 && e.TVDBID > 0
+			}
+		}
+		if e.Offset != nil {
+			entry.TVDBOffset = e.Offset.TVDB
 		}
 		out[e.AniListID] = entry
 	}

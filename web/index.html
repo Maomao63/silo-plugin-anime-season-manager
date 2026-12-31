@@ -168,6 +168,17 @@
     "Request sent, it is still being processed.": "Anfrage gesendet, sie wird noch bearbeitet.",
     "Added to Sonarr:": "In Sonarr angelegt:",
     "Season switched on in Sonarr:": "Staffel in Sonarr eingeschaltet:",
+    "This is a special, which Sonarr keeps outside the regular seasons. Please switch it on in Sonarr by hand.": "Das ist ein Special, das Sonarr außerhalb der normalen Staffeln führt. Bitte von Hand in Sonarr einschalten.",
+    "TheTVDB lists this title under the specials of its series. Click for details.": "TheTVDB führt diesen Titel unter den Specials der Serie. Klicken für Details.",
+    "This is a special.": "Das ist ein Special.",
+    "In Sonarr these are episodes {0} to {1} of the specials; {2} of {3} are there.": "In Sonarr sind das die Folgen {0} bis {1} der Specials, {2} von {3} sind vorhanden.",
+    "In Sonarr this is episode {0} of the specials; {2} of {3} are there.": "In Sonarr ist das Folge {0} der Specials, {2} von {3} ist vorhanden.",
+    "TheTVDB does not list the others yet.": "Die übrigen führt TheTVDB noch nicht.",
+    "Is this the right series for “{0}”? Save it, without changing anything in Sonarr.": "Ist das die richtige Serie für „{0}“? Speichere sie, ohne in Sonarr etwas zu ändern.",
+    "Nothing to do.": "Es ist nichts zu tun.",
+    "The missing ones are monitored. Nothing to do.": "Die fehlenden werden überwacht. Es ist nichts zu tun.",
+    "The plugin does not request specials. Please switch the episodes on in Sonarr by hand.": "Das Plugin fragt keine Specials an. Bitte die Folgen von Hand in Sonarr einschalten.",
+    "The plugin does not request specials. Please add the series in Sonarr by hand and switch the episodes on there.": "Das Plugin fragt keine Specials an. Bitte die Serie von Hand in Sonarr anlegen und die Folgen dort einschalten.",
     "TheTVDB does not list this series any more.": "TheTVDB führt diese Serie nicht mehr.",
     "TheTVDB does not list this season yet, so nothing was requested.": "TheTVDB führt diese Staffel noch nicht, deshalb wurde nichts angefragt.",
     "This is already monitored in Sonarr. Nothing was changed.": "Das wird in Sonarr schon überwacht. Es wurde nichts geändert.",
@@ -453,6 +464,10 @@
       return el("button", { class: "btn secondary", title: t("TheTVDB does not list this title yet. Checked again every 12 hours. Click to look yourself."),
         onclick: () => openSeries(item) }, t("Not listed yet"));
     }
+    if (item.lookup === "special") {
+      return el("button", { class: "btn secondary", title: t("TheTVDB lists this title under the specials of its series. Click for details."),
+        onclick: () => openSeries(item) }, "Special" + (item.total ? " · " + t("{0}/{1} ep.", item.files || 0, item.total) : ""));
+    }
     if (item.lookup === "unclear") return el("button", { class: "btn info", onclick: () => openSeries(item) }, t("Search & request"));
     return el("button", { class: "btn", onclick: () => openSeries(item) }, t("Request"));
   }
@@ -624,7 +639,8 @@
     const known = answer.seasons.find(s => s.number === answer.season);
     // For a series Sonarr has under a title the plugin could not match.
     function linkRow() {
-      const pick = el("select", {}, answer.seasons.map(s => el("option", { value: String(s.number), selected: s.number === answer.season }, t("Season {0}", s.number))));
+      const special = answer.special;
+      const pick = special ? { value: "0" } : el("select", {}, answer.seasons.map(s => el("option", { value: String(s.number), selected: s.number === answer.season }, t("Season {0}", s.number))));
       const link = el("button", { class: "btn secondary", style: "width:auto;margin:0" }, t("Only save the match"));
       link.addEventListener("click", async () => {
         link.disabled = true; errBox.hidden = true;
@@ -635,18 +651,32 @@
             body: JSON.stringify({ anilist_id: item.anilist_id, tvdb_id: series.tvdb_id, seasons: [Number(pick.value)], link: true }),
           }), "tvdb", series.tvdb_id);
           if (link.isConnected) closeDialog();
-          toast(t(done.message) + " " + series.title + " (" + t("Season {0}", pick.value) + ")");
+          toast(t(done.message) + " " + series.title + (special ? "" : " (" + t("Season {0}", pick.value) + ")"));
           load();
         } catch (e) {
           errBox.hidden = false; errBox.textContent = e.message;
           link.disabled = false;
         }
       });
-      return el("div", { class: "option" }, t("Already in Sonarr? Save which season “{0}” is, without changing anything there.", item.title),
-        el("div", { style: "display:flex;gap:8px;align-items:end" }, pick, link));
+      return el("div", { class: "option" }, special ? t("Is this the right series for “{0}”? Save it, without changing anything in Sonarr.", item.title)
+        : t("Already in Sonarr? Save which season “{0}” is, without changing anything there.", item.title),
+        el("div", { style: "display:flex;gap:8px;align-items:end" }, special ? null : pick, link));
+    }
+    // A special is no season: say where it is and how far, offer nothing.
+    function specialHint(sp) {
+      const last = sp.from + sp.total - 1;
+      const facts = !sp.total ? "" : " " + (last > sp.from ? t("In Sonarr these are episodes {0} to {1} of the specials; {2} of {3} are there.", sp.from, last, sp.files, sp.total)
+        : t("In Sonarr this is episode {0} of the specials; {2} of {3} are there.", sp.from, last, sp.files, sp.total));
+      if (sp.total && sp.files >= sp.total) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("Nothing to do."));
+      if (sp.wanted) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("The missing ones are monitored. Nothing to do."));
+      if (sp.waiting) return el("div", { class: "hint fine" }, t("This is a special.") + facts + " " + t("TheTVDB does not list the others yet."));
+      return hint(t("This is a special.") + facts + " " + (series.in_sonarr
+        ? t("The plugin does not request specials. Please switch the episodes on in Sonarr by hand.")
+        : t("The plugin does not request specials. Please add the series in Sonarr by hand and switch the episodes on there.")));
     }
     const body = el("div", { class: "dlg-body" },
-      !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
+      answer.special ? specialHint(answer.special)
+        : !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
         : !boxes.length && answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later."))
         : !boxes.length ? el("div", { class: "hint fine" }, known && known.total
             ? t("Already monitored in Sonarr: {0} of {1} episodes are there. Nothing to do.", known.files, known.total)
@@ -659,7 +689,7 @@
       rows.length ? el("div", { class: "seasons" }, rows) : null,
       el("div", { class: "info-links", style: "margin-top:12px" }, outLink(series.arr_url, "Sonarr"),
         el("a", { href: "#", onclick: e => { e.preventDefault(); openSeriesSearch(item); } }, t("Wrong series? Search"))),
-      series.in_sonarr && rows.length && (tvdbID || !known) ? linkRow() : null,
+      answer.special ? (tvdbID ? linkRow() : null) : series.in_sonarr && rows.length && (tvdbID || !known) ? linkRow() : null,
       errBox);
     submit.addEventListener("click", async () => {
       const seasons = boxes.filter(b => b.checked).map(b => Number(b.value));

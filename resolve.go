@@ -320,6 +320,7 @@ func (s *server) applyLinks(items []*Item, arr arrLists) {
 // applyMatches gives items without a target the one Sonarr, Radarr or an earlier
 // search found.
 func (s *server) applyMatches(items []*Item, arr arrLists) {
+	_, _, direct := s.directMode()
 	s.res.mu.Lock()
 	defer s.res.mu.Unlock()
 	for _, it := range items {
@@ -328,14 +329,17 @@ func (s *server) applyMatches(items []*Item, arr arrLists) {
 		if known && saved.TVDBID > 0 && !saved.Parent && (it.tvdbID == 0 || it.tvdbGuess) {
 			it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.TVDBID, 1, false
 		}
-		if saved.PickedTVDB > 0 {
+		// A special is none of the series' seasons, whatever 0.10.1 let one pick.
+		if saved.PickedTVDB > 0 && !(direct && it.special() && saved.PickedTVDB == it.tvdbID) {
 			it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.PickedTVDB, saved.PickedSeason, false
 		}
 		if it.Target != nil {
 			if it.Target.Guessed && known && !saved.Parent && saved.TMDBID > 0 && saved.PickedTVDB == 0 {
 				// Listed under its own title: a spin-off, not a season.
 				it.Target = &Target{MediaType: saved.MediaType, TMDBID: saved.TMDBID, Season: saved.Season, Source: "search"}
-				it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.TVDBID, saved.Season, false
+				if !direct || !it.special() {
+					it.tvdbID, it.tvdbSeason, it.tvdbGuess = saved.TVDBID, saved.Season, false
+				}
 			}
 			continue
 		}
@@ -444,7 +448,9 @@ func (r *resolver) pendingJobs(now time.Time, profileID string, items []*Item) [
 	var jobs []Item
 	queued := map[string]bool{}
 	for _, it := range items {
-		if it.Requested != "" && !onlyInArr(it.Requested) {
+		// Only its episodes tell the state of a special, so also when it is there.
+		recheck := it.Direct && it.special() && it.sonarrID > 0 && !now.Before(r.proofs[it.AniListID].until)
+		if it.Requested != "" && !onlyInArr(it.Requested) && !recheck {
 			continue
 		}
 		if t := it.Target; t != nil {

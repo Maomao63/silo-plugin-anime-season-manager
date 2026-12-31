@@ -81,6 +81,7 @@ With **Add series to Sonarr directly** on, the page requests series through your
 | Series in Sonarr that is switched off | It is switched on with only the picked season. |
 | No certain match | You pick the series from Sonarr's search. The page remembers it for this title. If Sonarr already monitors it, **Only save the match** links the two without changing Sonarr. |
 
+- Specials (season 0 on TheTVDB) show their state in Sonarr but are not requested. Switch them on in Sonarr by hand.
 - Nothing happens without your click, and you see the series and its seasons before.
 - Pick the quality profile and root folder for new series on the page under **Sonarr options**; the lists come from your Sonarr. Only admins see the button. If Sonarr has just one of each, you need not pick anything.
 - **Silo's approval, limits and request list do not apply to these series.** Only profiles of the account the API key belongs to can request, and only if Silo allows them to make requests.
