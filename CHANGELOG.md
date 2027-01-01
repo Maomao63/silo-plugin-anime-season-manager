@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- The page also shows the last season, to the left of the current one. Its titles have the same states and can be requested like the others. The page still opens with the current season.
+
 ## 0.10.6
 
 With **Add series to Sonarr directly** on:

@@ -325,6 +325,7 @@
     "available": "vorhanden",
     "complete, but not in Silo's catalog": "fertig, aber nicht in Silos Katalog",
     "current": "aktuell",
+    "last": "letzte",
     "moved": "verschoben",
     "next": "nächste",
     "only missing titles": "nur nicht vorhandene",
@@ -436,7 +437,7 @@
     tabs.replaceChildren(...state.data.seasons.map(s => el("button", {
       class: "tab", role: "tab", "aria-selected": String(s.key === state.season),
       onclick: () => { state.season = s.key; renderTabs(); renderGrid(); },
-    }, seasonLabel(s.label), el("small", {}, s.key === "current" ? t("current") : t("next")))));
+    }, seasonLabel(s.label), el("small", {}, t(s.key)))));
   }
 
   function renderFormats() {

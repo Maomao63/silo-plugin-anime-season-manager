@@ -13,7 +13,6 @@ import (
 
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/Maomao63/silo-plugin-anime-season-manager/anilist"
 	"github.com/Maomao63/silo-plugin-anime-season-manager/mapping"
 	"github.com/Maomao63/silo-plugin-anime-season-manager/silo"
 	"github.com/Maomao63/silo-plugin-anime-season-manager/sonarr"
@@ -210,7 +209,7 @@ func (s *server) addSettings() (sonarrAddConfig, *sonarr.Client) {
 	return s.sonarrAdd, s.finish.sonarr
 }
 
-// seasonItem finds the AniList anime the request came from on the page's two
+// seasonItem finds the AniList anime the request came from on the page's
 // seasons, with everything known about it.
 func (s *server) seasonItem(ctx context.Context, aniListID int) *Item {
 	if aniListID <= 0 {
@@ -220,8 +219,8 @@ func (s *server) seasonItem(ctx context.Context, aniListID int) *Item {
 	if err != nil {
 		entries = map[int]mapping.Entry{}
 	}
-	current := anilist.SeasonOf(s.now())
-	for _, season := range []anilist.Season{current, current.Next()} {
+	_, seasons := pageSeasons(s.now())
+	for _, season := range seasons {
 		media, err := s.anilist.Season(ctx, season)
 		if err != nil {
 			slog.Warn("anime-season: anilist", "season", season, "error", err)

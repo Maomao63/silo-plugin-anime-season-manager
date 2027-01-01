@@ -285,10 +285,10 @@ func nextItem(t *testing.T, s *server) (Item, bool) {
 		t.Fatal(err)
 	}
 	var out seasonsResponse
-	if err := json.Unmarshal(resp.GetBody(), &out); err != nil || len(out.Seasons) != 2 || len(out.Seasons[1].Items) != 1 {
+	if err := json.Unmarshal(resp.GetBody(), &out); err != nil || len(out.Seasons) != 3 || len(out.Seasons[2].Items) != 1 {
 		t.Fatalf("%v %s", err, resp.GetBody())
 	}
-	return out.Seasons[1].Items[0], out.Resolving
+	return out.Seasons[2].Items[0], out.Resolving
 }
 
 func TestUnmappedTitleIsFoundBySearch(t *testing.T) {

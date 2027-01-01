@@ -1,6 +1,6 @@
 # Anime Season Manager for Silo
 
-A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the current and the next anime season, tells you what you already have, and lets you request the rest.
+A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the last, the current and the next anime season, tells you what you already have, and lets you request the rest.
 
 <p>
   <img src="https://img.shields.io/badge/Silo-Plugin%20API%20v1-AA5CC3?labelColor=black" alt="Silo plugin API v1">
@@ -12,7 +12,7 @@ A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the c
 
 ## Features
 
-- **Season overview:** the current and the next season from AniList, most popular first, with cover, genres, studio, start date, episode count and score.
+- **Season overview:** the last, the current and the next season from AniList, most popular first, with cover, genres, studio, start date, episode count and score.
 - **Status at a glance:** in your library, requested, or already monitored by Sonarr or Radarr.
 - **Requests through Silo:** routing, approval and limits apply as usual. The matching season is already selected.
 - **Straight to Sonarr (optional):** series can go to your Sonarr directly, with TheTVDB's seasons and episodes, even if TMDB does not list them yet.

@@ -379,14 +379,18 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 	if halfSet {
 		out.Warnings = append(out.Warnings, "Sonarr or Radarr has an API key but no address in the plugin settings, so it is not used.")
 	}
-	current := anilist.SeasonOf(s.now())
+	keys, seasons := pageSeasons(s.now())
 	var all []*Item
-	for i, season := range []anilist.Season{current, current.Next()} {
-		view := SeasonView{Key: []string{"current", "next"}[i], Label: season.Label(), Items: []Item{}}
+	aniListDown := false
+	for i, season := range seasons {
+		view := SeasonView{Key: keys[i], Label: season.Label(), Items: []Item{}}
 		media, err := s.anilist.Season(ctx, season)
 		if err != nil {
 			slog.Warn("anime-season: anilist", "season", season, "error", err)
-			out.Warnings = append(out.Warnings, "AniList cannot be reached right now.")
+			if !aniListDown {
+				out.Warnings = append(out.Warnings, "AniList cannot be reached right now.")
+			}
+			aniListDown = true
 		}
 		for _, m := range media {
 			it := buildItem(m, entries)

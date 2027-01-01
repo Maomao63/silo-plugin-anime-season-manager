@@ -281,10 +281,11 @@ func TestHandleSeasonsAndRequest(t *testing.T) {
 	if err := json.Unmarshal(resp.GetBody(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !out.CanRequest || len(out.Seasons) != 2 || out.Seasons[0].Label != "Fall 2026" || out.Seasons[1].Label != "Winter 2027" {
+	if !out.CanRequest || len(out.Seasons) != 3 || out.Seasons[0].Label != "Summer 2026" || out.Seasons[0].Key != "last" ||
+		out.Seasons[1].Label != "Fall 2026" || out.Seasons[1].Key != "current" || out.Seasons[2].Label != "Winter 2027" || out.Seasons[2].Key != "next" {
 		t.Fatalf("%+v", out)
 	}
-	items := out.Seasons[0].Items
+	items := out.Seasons[1].Items
 	if len(items) != 2 || items[0].Target == nil || items[0].Target.TMDBID != 240411 || !items[0].InLibrary || items[1].Target != nil {
 		t.Fatalf("items: %+v", items)
 	}
@@ -325,13 +326,26 @@ func TestHandleSeasonsAndRequest(t *testing.T) {
 	}
 }
 
+// A title of the last season is found when it is requested, not only shown.
+func TestLastSeasonCanBeRequested(t *testing.T) {
+	s, _ := testServer(t)
+	s.now = func() time.Time { return time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC) }
+	if it := s.seasonItem(context.Background(), 171018); it == nil || it.Title != "Dan Da Dan" {
+		t.Fatalf("last season: %+v", it)
+	}
+	s.now = func() time.Time { return time.Date(2027, 4, 2, 12, 0, 0, 0, time.UTC) }
+	if it := s.seasonItem(context.Background(), 171018); it != nil {
+		t.Fatalf("no longer on the page: %+v", it)
+	}
+}
+
 func TestNoKeyStillLists(t *testing.T) {
 	s, _ := testServer(t)
 	_ = s.configure(context.Background(), nil)
 	resp, _ := s.Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: "GET", Path: "/api/seasons", Headers: viewerHeaders("p1")})
 	var out seasonsResponse
 	_ = json.Unmarshal(resp.GetBody(), &out)
-	if out.CanRequest || out.RequestReason == "" || len(out.Seasons[0].Items) != 2 {
+	if out.CanRequest || out.RequestReason == "" || len(out.Seasons[1].Items) != 2 {
 		t.Fatalf("%+v", out)
 	}
 }

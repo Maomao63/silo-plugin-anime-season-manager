@@ -184,6 +184,13 @@ func (s *server) finishCandidates(ctx context.Context, cur anilist.Season, track
 	return out, nil
 }
 
+// pageSeasons are the seasons of the page as it shows them: the last one, the
+// current one and the next.
+func pageSeasons(now time.Time) (keys []string, seasons []anilist.Season) {
+	cur := anilist.SeasonOf(now)
+	return []string{"last", "current", "next"}, []anilist.Season{prevSeason(cur), cur, cur.Next()}
+}
+
 // prevSeason returns the season before s.
 func prevSeason(s anilist.Season) anilist.Season {
 	return anilist.SeasonOf(time.Date(s.Year, time.Month(seasonFirstMonth(s.Name)), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -3, 0))
