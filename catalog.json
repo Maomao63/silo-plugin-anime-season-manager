@@ -3,7 +3,7 @@
     {
       "manifest": {
         "plugin_id": "maomao63.anime-season",
-        "version": "0.10.6",
+        "version": "0.11.0",
         "silo_api_version": "v1",
         "supported_platforms": [
           {
@@ -31,6 +31,18 @@
               "default_trigger": {
                 "type": "interval",
                 "interval_ms": 21600000
+              }
+            }
+          },
+          {
+            "type": "scheduled_task.v1",
+            "id": "queue",
+            "display_name": "Queue check",
+            "description": "Looks whether TheTVDB lists the titles in the queue by now, and requests those in Sonarr.",
+            "scheduled_task": {
+              "default_trigger": {
+                "type": "interval",
+                "interval_ms": 3600000
               }
             }
           }
@@ -187,12 +199,18 @@
             "method": "POST",
             "path": "/api/sonarr-options",
             "access": "authenticated"
+          },
+          {
+            "id": "queue",
+            "method": "POST",
+            "path": "/api/queue",
+            "access": "authenticated"
           }
         ],
         "presentation": {
           "display_name": "Anime Season Manager",
-          "summary": "A sidebar page with the current and the next anime season from AniList: see what you already have, request the rest, and collect finished shows automatically.",
-          "description_markdown": "Adds an **Anime Season Manager** page to the sidebar. It lists the current and the next anime season from AniList (most popular first), marks titles that are in the library, requested, or monitored by Sonarr or Radarr, and requests the rest through Silo's own request flow (routing, approval and limits apply as usual) or, if you allow it, adds series to Sonarr directly. The page is in English, or in German for browsers set to German.\n\nAniList titles are matched to TMDB with the community list Fribb/anime-lists, then through Sonarr, Radarr and a strict search in Silo. Sequels are matched to the right season by their start date. Nothing is ever requested automatically; an uncertain title is left for you to pick by hand, or marked *Not listed yet*.\n\n**Season-Finish** (optional, off by default): every 6 hours the plugin checks which anime of the season have finished and are complete in Sonarr, and puts them into the personal collection **<Season>-Finish**, e.g. \"Fall 2026-Finish\". It only manages collection entries it added itself. Radarr is only read, and so is Sonarr unless you allow the plugin to add series there.",
+          "summary": "A sidebar page with the last, the current and the next anime season from AniList: see what you already have, request the rest, and collect finished shows automatically.",
+          "description_markdown": "Adds an **Anime Season Manager** page to the sidebar. It lists the last, the current and the next anime season from AniList (most popular first), marks titles that are in the library, requested, or monitored by Sonarr or Radarr, and requests the rest through Silo's own request flow (routing, approval and limits apply as usual) or, if you allow it, adds series to Sonarr directly. The page is in English, or in German for browsers set to German.\n\nAniList titles are matched to TMDB with the community list Fribb/anime-lists, then through Sonarr, Radarr and a strict search in Silo. Sequels are matched to the right season by their start date. Nothing is requested without you; an uncertain title is left for you to pick by hand. A title TheTVDB does not list yet can be put in a queue: the plugin looks every hour and requests it in Sonarr once it is listed.\n\n**Season-Finish** (optional, off by default): every 6 hours the plugin checks which anime of the season have finished and are complete in Sonarr, and puts them into the personal collection **<Season>-Finish**, e.g. \"Fall 2026-Finish\". It only manages collection entries it added itself. Radarr is only read, and so is Sonarr unless you allow the plugin to add series there.",
           "setup_markdown": "1. In Silo, create an API key for your account (Settings → API keys) that may read the account and its profiles and create requests.\n2. Enter it under **Silo**. Requests act as the viewer's profile, so only profiles of that key's account can request; other accounts see the list without buttons.\n3. Leave the Silo address empty unless Silo listens somewhere other than http://127.0.0.1:8080 inside its container.\n4. Optional: enter address **and** API key of Sonarr (under Season-Finish and Sonarr) and Radarr. This improves matching, shows what they already monitor and adds direct links. The Season-Finish module itself can stay off.\n5. Optional: under \"Add to Sonarr directly\", let the page request series through Sonarr instead of Silo, then pick the quality profile and root folder on the page under \"Sonarr options\".\n6. Optional: switch the Finish module on. \"Check Finish now\" on the page runs the check at once.",
           "homepage_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
           "source_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
@@ -204,19 +222,19 @@
         }
       },
       "repo_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager",
-      "checksums_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.10.6/checksums.txt",
-      "bundle_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.10.6/plugin.sigstore.json",
+      "checksums_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.11.0/checksums.txt",
+      "bundle_url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.11.0/plugin.sigstore.json",
       "binaries": {
         "linux/amd64": {
-          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.10.6/plugin-linux-amd64",
-          "checksum": "16c27eef436c07465e54fa8726fe3407be7545864ae052b363f17570e8f69936"
+          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.11.0/plugin-linux-amd64",
+          "checksum": "5b65c59bf59d29eab3b9e789028d06f26aa503b074d68416699368ba8f1043d4"
         },
         "linux/arm64": {
-          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.10.6/plugin-linux-arm64",
-          "checksum": "a429a0fa2ba804ca58f39d67b2242c1701d6ac3dcbea59a610b7ec5e331f5d75"
+          "url": "https://github.com/Maomao63/silo-plugin-anime-season-manager/releases/download/v0.11.0/plugin-linux-arm64",
+          "checksum": "175e394cbc6f3a4a5688f365298ed3bfe847a602b4d6f490f05416b9b0958a5c"
         }
       },
-      "tag": "v0.10.6"
+      "tag": "v0.11.0"
     }
   ]
 }
