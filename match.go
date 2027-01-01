@@ -1,8 +1,11 @@
 package main
 
 import (
+	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -56,6 +59,43 @@ var (
 // normTitle keeps letters and digits only, without accents, so punctuation,
 // case, width and spacing do not matter. A trailing year is dropped.
 func normTitle(s string) string {
+	if n, ok := normCache.get(s); ok {
+		return n
+	}
+	n := normalize(s)
+	normCache.put(s, n)
+	return n
+}
+
+// normCache keeps normalized titles. A library has tens of thousands, and every
+// title of the page is compared with all of them.
+var normCache titleCache
+
+// maxNormCache is far above a library and the page together.
+const maxNormCache = 200_000
+
+type titleCache struct {
+	mu sync.RWMutex
+	m  map[string]string
+}
+
+func (c *titleCache) get(s string) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	n, ok := c.m[s]
+	return n, ok
+}
+
+func (c *titleCache) put(s, n string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil || len(c.m) >= maxNormCache {
+		c.m = map[string]string{}
+	}
+	c.m[s] = n
+}
+
+func normalize(s string) string {
 	s = reYear.ReplaceAllString(norm.NFKC.String(s), "")
 	s = strings.ReplaceAll(strings.ToLower(s), "&", " and ")
 	var b strings.Builder
@@ -157,7 +197,12 @@ func sameHead(own, other []string) bool {
 
 // grade says how certain it is that the candidate is the anime.
 func grade(it *Item, c candidate) int {
-	exact, prefix := titleRelation(normAll(it.allTitles()), normAll(c.titles))
+	return gradeNormed(it, normAll(it.allTitles()), c, normAll(c.titles))
+}
+
+// gradeNormed is grade with the normalized titles of both already at hand.
+func gradeNormed(it *Item, own []string, c candidate, other []string) int {
+	exact, prefix := titleRelation(own, other)
 	days, dated := daysApart(it.Start, c.date)
 	if !prefix {
 		// The subtitle is translated differently, the start day is the same.
@@ -185,7 +230,7 @@ func grade(it *Item, c candidate) int {
 		// Not dated yet. A sequel's namesake is an earlier season.
 		// Only its own main title counts, not a synonym.
 		if it.sequel {
-			if own, _ := titleRelation(normAll([]string{it.Title, it.TitleRomaji, it.TitleNative}), normAll(c.titles)); !own {
+			if own, _ := titleRelation(normAll([]string{it.Title, it.TitleRomaji, it.TitleNative}), other); !own {
 				return 0
 			}
 		}
@@ -205,10 +250,25 @@ func grade(it *Item, c candidate) int {
 // none fits or two fit equally well. Without a matching start date an entry
 // that names other genres than animation is a live-action namesake.
 func best[T any](it *Item, list []T, conv func(T) candidate) int {
-	hit, top, tie, topDrawn := -1, 0, false, false
+	all := make([]normed, len(list))
 	for i, e := range list {
 		c := conv(e)
-		g := grade(it, c)
+		all[i] = normed{c, normAll(c.titles)}
+	}
+	return bestNormed(it, all)
+}
+
+// normed is a candidate with its titles normalized.
+type normed struct {
+	candidate
+	norm []string
+}
+
+func bestNormed(it *Item, list []normed) int {
+	own := normAll(it.allTitles())
+	hit, top, tie, topDrawn := -1, 0, false, false
+	for i, c := range list {
+		g := gradeNormed(it, own, c.candidate, c.norm)
 		if g == 0 || g < gradeDate && len(c.genres) > 0 && !isAnimation(c.genres) {
 			continue
 		}
@@ -272,3 +332,47 @@ func similarity(a, b string) float64 {
 	}
 	return 2 * float64(common) / float64(len(x)+len(y)-2)
 }
+
+// ---------- the whole library ----------
+
+// libraryIndex answers which title of Sonarr's or Radarr's list an anime is.
+// One page asks that several times per anime, so each answer is kept for as
+// long as the list is the same.
+type libraryIndex[T any] struct {
+	mu   sync.Mutex
+	of   map[int]T // kept, so that its address is not used again
+	list []T
+	all  []normed
+	hits map[string]int
+}
+
+func (x *libraryIndex[T]) best(it *Item, library map[int]T, conv func(T) candidate) (hit T, ok bool) {
+	key := strings.Join(append([]string{it.Start, strconv.Itoa(it.Year), strconv.FormatBool(it.sequel)}, it.allTitles()...), "\x00")
+	x.mu.Lock()
+	if x.hits == nil || reflect.ValueOf(x.of).Pointer() != reflect.ValueOf(library).Pointer() {
+		x.of, x.hits = library, map[string]int{}
+		x.list, x.all = make([]T, 0, len(library)), make([]normed, 0, len(library))
+		for _, e := range library {
+			c := conv(e)
+			x.list, x.all = append(x.list, e), append(x.all, normed{c, normAll(c.titles)})
+		}
+	}
+	list, all, hits := x.list, x.all, x.hits
+	i, known := hits[key]
+	x.mu.Unlock()
+	if !known {
+		i = bestNormed(it, all)
+		x.mu.Lock()
+		hits[key] = i
+		x.mu.Unlock()
+	}
+	if i < 0 {
+		return hit, false
+	}
+	return list[i], true
+}
+
+var (
+	seriesIndex libraryIndex[sonarr.Series]
+	moviesIndex libraryIndex[radarr.Movie]
+)

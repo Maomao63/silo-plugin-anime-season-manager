@@ -305,15 +305,7 @@ func findRadarr(it *Item, movies map[int]radarr.Movie) (radarr.Movie, bool) {
 	if it.Format != "MOVIE" {
 		return radarr.Movie{}, false
 	}
-	list := make([]radarr.Movie, 0, len(movies))
-	for _, m := range movies {
-		list = append(list, m)
-	}
-	i := best(it, list, movieCandidate)
-	if i < 0 {
-		return radarr.Movie{}, false
-	}
-	return list[i], true
+	return moviesIndex.best(it, movies, movieCandidate)
 }
 
 // applyRadarr marks films Radarr monitors, and films it has for a request
@@ -339,15 +331,11 @@ func findSonarr(it *Item, series map[int]sonarr.Series) (sonarr.Series, int, boo
 	if sr, ok := series[it.tvdbID]; ok && it.tvdbID > 0 {
 		return sr, it.tvdbSeason, true
 	}
-	list := make([]sonarr.Series, 0, len(series))
-	for _, sr := range series {
-		list = append(list, sr)
-	}
-	i := best(it, list, seriesCandidate)
-	if i < 0 {
+	sr, ok := seriesIndex.best(it, series, seriesCandidate)
+	if !ok {
 		return sonarr.Series{}, 0, false
 	}
-	return list[i], 1, true
+	return sr, 1, true
 }
 
 // inSonarr is findSonarr that also takes the series with the target's

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Fixes "Loading failed: error 502" with a large Sonarr library. Every title without a known match was compared with the whole library several times per page. With the third season that took longer than the 10 seconds Silo allows. Now it takes a fraction of a second, which also makes the page faster in general.
+
 ## 0.11.0
 
 - The page also shows the last season, to the left of the current one. Its titles have the same states and can be requested like the others. The page still opens with the current season.
