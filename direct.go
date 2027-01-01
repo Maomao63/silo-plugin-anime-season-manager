@@ -138,6 +138,15 @@ func takesUnknown(it *Item, sr sonarr.Series) bool {
 	return takesNew(it, sr) && (missingSeason(sr, n) || allMonitored(sr))
 }
 
+// couldTake: Sonarr would, if only it monitored new seasons of the series.
+func couldTake(it *Item, sr sonarr.Series) bool {
+	if sr.NewSeasons || !sr.Monitored {
+		return false
+	}
+	sr.NewSeasons = true
+	return takesUnknown(it, sr)
+}
+
 func allMonitored(sr sonarr.Series) bool {
 	for _, sn := range sr.Seasons {
 		if !sn.Monitored {
@@ -394,7 +403,7 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 	out.Season, out.Guessed = s.seasonOf(ctx, sc, it, sr)
 	out.Missing = out.Season == 0 && (it.sequel || missingSeason(sr, ownSeason(it, sr)))
 	out.Taken = in && out.Missing && takesUnknown(it, sr)
-	out.CanTake = in && out.Missing && sr.Monitored && !sr.NewSeasons && seriesFormats[it.Format]
+	out.CanTake = in && out.Missing && couldTake(it, sr)
 	for _, sn := range sr.Seasons {
 		sv := seasonView{Number: sn.Number}
 		if in {
@@ -436,6 +445,9 @@ type seriesRequest struct {
 	// Link only stores which series and season the title is; season 0 leads a
 	// special back to its own series.
 	Link bool `json:"link"`
+	// NewSeasons, without seasons, lets Sonarr monitor the seasons of a series
+	// it has that TheTVDB does not list yet.
+	NewSeasons bool `json:"new_seasons"`
 }
 
 // directKind stands for the media type in the key of a direct request's run.
@@ -454,7 +466,7 @@ func (s *server) handleSeriesRequest(ctx context.Context, viewer httproute.Viewe
 	if err := json.Unmarshal(req.GetBody(), &body); err != nil || body.TVDBID <= 0 || len(body.Seasons) > 200 {
 		return jsonError(http.StatusBadRequest, "Invalid request."), nil
 	}
-	if len(body.Seasons) == 0 || body.Link && len(body.Seasons) > 1 {
+	if (len(body.Seasons) == 0) != body.NewSeasons || body.Link && len(body.Seasons) != 1 {
 		return jsonError(http.StatusBadRequest, "Please pick at least one season."), nil
 	}
 	for _, n := range body.Seasons {
@@ -521,7 +533,7 @@ func (s *server) requestSeries(ctx context.Context, sc *sonarr.Client, cfg sonar
 		s.storePick(ctx, it, body.TVDBID, body.Seasons[0])
 		return jsonResponse(http.StatusOK, map[string]string{"state": "linked", "message": "Match saved:"}), nil
 	}
-	if len(off) == 0 {
+	if body.NewSeasons && (!have || !couldTake(it, sr)) || !body.NewSeasons && len(off) == 0 {
 		no := refuse(http.StatusConflict, "This is already monitored in Sonarr. Nothing was changed.")
 		no.arrURL = sc.PageURL(sr)
 		return nil, no
@@ -544,6 +556,9 @@ func (s *server) requestSeries(ctx context.Context, sc *sonarr.Client, cfg sonar
 			return nil, refuse(http.StatusBadGateway, "Sonarr did not confirm the change. Please check there before you try again.")
 		}
 		out["message"] = "Season switched on in Sonarr:"
+		if body.NewSeasons {
+			out["message"] = "New seasons are now monitored in Sonarr:"
+		}
 		for _, sn := range off {
 			if !cfg.search || sn.TotalCount > 0 && sn.FileCount >= sn.TotalCount {
 				continue

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.6
+
+With **Add series to Sonarr directly** on:
+
+- Every request also sets "Monitor New Seasons" to "All" for the series in Sonarr, so the next season is monitored by itself. Only the seasons you tick are downloaded now. Before, new series were added with "None".
+- A sequel TheTVDB does not list yet can be requested if Sonarr has the series: the plugin switches that setting on, and Sonarr takes the season once it is listed.
+
 ## 0.10.5
 
 - A new season that Sonarr already monitors is no longer offered as "Request". This happened to announced sequels for which AniList knows only the month and TheTVDB lists episodes without a date. The card now says "In Sonarr" with the episodes, for example 0/12.

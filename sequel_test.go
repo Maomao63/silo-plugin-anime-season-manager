@@ -147,3 +147,40 @@ func TestDialogAgreesWithTheCard(t *testing.T) {
 		})
 	}
 }
+
+// A season TheTVDB does not list yet: only the switch for new ones is set.
+func TestRequestNewSeasons(t *testing.T) {
+	const body = `{"anilist_id":5,"tvdb_id":486194,"new_seasons":true}`
+	const lib = `[{"id":9,"tvdbId":486194,"title":"X","year":2023,"monitored":true,"monitorNewItems":"none","seasons":[{"seasonNumber":0,"monitored":false},{"seasonNumber":1,"monitored":true}]}]`
+	for name, c := range map[string]struct {
+		format, library, body string
+		ok                    bool
+	}{
+		"set":          {"TV", lib, body, true},
+		"already set":  {"TV", strings.Replace(lib, `"none"`, `"all"`, 1), body, false},
+		"OVA":          {"OVA", lib, body, false},
+		"series off":   {"TV", strings.Replace(lib, `"year":2023,"monitored":true`, `"year":2023,"monitored":false`, 1), body, false},
+		"with seasons": {"TV", lib, `{"anilist_id":5,"tvdb_id":486194,"seasons":[1],"new_seasons":true}`, false},
+		"as a link":    {"TV", lib, `{"anilist_id":5,"tvdb_id":486194,"link":true,"new_seasons":true}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f := requestServer(t, addOn)
+			f.media = `{"id":5,"format":"` + c.format + `","status":"NOT_YET_RELEASED","title":{"romaji":"Y"},"startDate":{"year":2027,"month":1},"relations":{"edges":[{"relationType":"PREQUEL","node":{"id":1,"type":"ANIME","format":"TV"}}]}}`
+			f.mapping = `[{"anilist_id":1,"tvdb_id":486194,"season":{"tvdb":1}}]`
+			f.lookup, f.library = `[]`, c.library
+			code, out := call(t, s, "POST", "/api/series", c.body)
+			if !c.ok {
+				if code < 400 || len(f.updates)+len(f.adds)+len(f.commands) != 0 {
+					t.Errorf("%d %v %v", code, out, f.updates)
+				}
+				return
+			}
+			if code != http.StatusCreated || out["state"] != "in_sonarr" || len(f.updates) != 1 || len(f.commands) != 0 {
+				t.Fatalf("%d %v %v %v", code, out, f.updates, f.commands)
+			}
+			if sn := seasonsSent(t, f.updates[0]); sn[0] || !sn[1] || !strings.Contains(f.updates[0], `"monitorNewItems":"all"`) {
+				t.Errorf("%s", f.updates[0])
+			}
+		})
+	}
+}

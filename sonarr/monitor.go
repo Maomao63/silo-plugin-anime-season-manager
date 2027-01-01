@@ -10,8 +10,8 @@ import (
 
 // MonitorSeasons switches seasons of a series on, with all their episodes, and
 // the series itself if it is off. Its other seasons then stay off too: they
-// did nothing before and must not start downloading now. Everything else in
-// the series stays as it is.
+// did nothing before and must not start downloading now. Seasons listed later
+// are monitored from now on. Everything else in the series stays as it is.
 func (c *Client) MonitorSeasons(ctx context.Context, seriesID int, numbers []int) error {
 	path := "/api/v3/series/" + strconv.Itoa(seriesID)
 	// Sonarr replaces the whole document, so send back the one it has now.
@@ -39,6 +39,7 @@ func (c *Client) MonitorSeasons(ctx context.Context, seriesID int, numbers []int
 		return err
 	}
 	doc["seasons"], doc["monitored"] = raw, json.RawMessage("true")
+	doc["monitorNewItems"] = json.RawMessage(`"all"`)
 	return expectOK(c.send(ctx, http.MethodPut, path, doc))
 }
 

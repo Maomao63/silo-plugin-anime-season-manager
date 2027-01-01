@@ -71,7 +71,7 @@ func TestDirectAdds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.TVDBID != 486194 || got.QualityProfileID != 20 || got.RootFolderPath != "/media/anime" || got.SeriesType != "standard" ||
-		!got.SeasonFolder || !got.Monitored || got.MonitorNewItems != "none" || got.AddOptions.Monitor != "skip" || !got.AddOptions.Search {
+		!got.SeasonFolder || !got.Monitored || got.MonitorNewItems != "all" || got.AddOptions.Monitor != "skip" || !got.AddOptions.Search {
 		t.Errorf("%+v", got)
 	}
 	if sn := seasonsSent(t, f.adds[0]); sn[0] || !sn[1] {
@@ -101,7 +101,7 @@ func TestDirectSwitchesSeasonOn(t *testing.T) {
 	if code != http.StatusCreated || out["state"] != "in_sonarr" || len(f.adds) != 0 || len(f.updates) != 1 {
 		t.Fatalf("%d %v, adds %v, updates %v", code, out, f.adds, f.updates)
 	}
-	if sn := seasonsSent(t, f.updates[0]); sn[0] || !sn[1] || !sn[2] || !strings.Contains(f.updates[0], `"qualityProfileId":22`) {
+	if sn := seasonsSent(t, f.updates[0]); sn[0] || !sn[1] || !sn[2] || !strings.Contains(f.updates[0], `"qualityProfileId":22`) || !strings.Contains(f.updates[0], `"monitorNewItems":"all"`) {
 		t.Errorf("%s", f.updates[0])
 	}
 	if len(f.commands) != 1 || !strings.Contains(f.commands[0], `"SeasonSearch"`) || !strings.Contains(f.commands[0], `"seasonNumber":1`) || !strings.Contains(f.commands[0], `"seriesId":9`) {

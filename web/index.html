@@ -170,6 +170,7 @@
     "This title is no longer on the page. Please reload it.": "Dieser Titel steht nicht mehr auf der Seite. Bitte neu laden.",
     "Request sent, it is still being processed.": "Anfrage gesendet, sie wird noch bearbeitet.",
     "Added to Sonarr:": "In Sonarr angelegt:",
+    "New seasons are now monitored in Sonarr:": "Neue Staffeln werden jetzt in Sonarr überwacht:",
     "Season switched on in Sonarr:": "Staffel in Sonarr eingeschaltet:",
     "This is a special, which Sonarr keeps outside the regular seasons. Please switch it on in Sonarr by hand.": "Das ist ein Special, das Sonarr außerhalb der normalen Staffeln führt. Bitte von Hand in Sonarr einschalten.",
     "TheTVDB lists this title under the specials of its series. Click for details.": "TheTVDB führt diesen Titel unter den Specials der Serie. Klicken für Details.",
@@ -194,7 +195,7 @@
     "monitored": "überwacht",
     "Seasons in Sonarr:": "Staffeln in Sonarr:",
     "Seasons (TheTVDB numbering):": "Staffeln (Zählung von TheTVDB):",
-    "This series is already in Sonarr. The picked season is switched on; nothing else changes.": "Diese Serie ist schon in Sonarr. Die gewählte Staffel wird eingeschaltet, sonst ändert sich nichts.",
+    "This series is already in Sonarr. The picked season is switched on, and Sonarr will monitor new seasons by itself.": "Diese Serie ist schon in Sonarr. Die gewählte Staffel wird eingeschaltet, und Sonarr überwacht neue Staffeln künftig von selbst.",
     "TheTVDB lists no season of this series yet. Please try again later.": "TheTVDB führt noch keine Staffel dieser Serie. Bitte später noch einmal versuchen.",
     "Wrong series? Search": "Falsche Serie? Suchen",
     "Search TheTVDB": "TheTVDB durchsuchen",
@@ -272,7 +273,7 @@
     "Not found.": "Nicht gefunden.",
     "Not listed": "Nicht gelistet",
     "TheTVDB does not list the season of this title yet. Sonarr monitors new seasons of this series by itself. Nothing to do.": "TheTVDB führt die Staffel dieses Titels noch nicht. Sonarr überwacht neue Staffeln dieser Serie von selbst. Es ist nichts zu tun.",
-    "TheTVDB does not seem to list the season of this title yet. Please try again later. If Sonarr should take it by itself, set “Monitor New Seasons” to “All” for this series there.": "TheTVDB scheint die Staffel dieses Titels noch nicht zu führen. Bitte später noch einmal versuchen. Soll Sonarr sie von selbst übernehmen, dort bei dieser Serie „Neue Staffeln überwachen“ auf „Alle“ stellen.",
+    "TheTVDB does not list the season of this title yet. Request it all the same: Sonarr then monitors new seasons of this series and takes it once it is listed.": "TheTVDB führt die Staffel dieses Titels noch nicht. Du kannst sie trotzdem anfragen: Sonarr überwacht dann neue Staffeln dieser Serie und übernimmt sie, sobald sie gelistet ist.",
     "Not listed yet": "Noch nicht gelistet",
     "Not yet released": "Noch nicht erschienen",
     "Nothing found. Try another title (e.g. romaji).": "Nichts gefunden. Anderen Titel versuchen (z. B. Romaji).",
@@ -659,6 +660,8 @@
     const submit = el("button", { class: "btn" }, t("Request"));
     const errBox = el("div", { class: "err", hidden: true });
     const known = answer.seasons.find(s => s.number === answer.season);
+    // Nothing to pick, but Sonarr can be told to take the season later.
+    const later = !boxes.length && !!answer.can_take;
     // For a series Sonarr has under a title the plugin could not match.
     function linkRow() {
       const special = answer.special;
@@ -701,7 +704,7 @@
       answer.special ? specialHint(answer.special)
         : !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
         : answer.taken ? el("div", { class: "hint fine" }, t("TheTVDB does not list the season of this title yet. Sonarr monitors new seasons of this series by itself. Nothing to do."))
-        : !boxes.length && answer.can_take ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later. If Sonarr should take it by itself, set “Monitor New Seasons” to “All” for this series there."))
+        : !boxes.length && answer.can_take ? hint(t("TheTVDB does not list the season of this title yet. Request it all the same: Sonarr then monitors new seasons of this series and takes it once it is listed."))
         : !boxes.length && answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later."))
         : !boxes.length ? el("div", { class: "hint fine" }, known && known.total
             ? t("Already monitored in Sonarr: {0} of {1} episodes are there. Nothing to do.", known.files, known.total)
@@ -709,7 +712,7 @@
         : answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Only pick a season if you want exactly that one."))
         : !known ? hint(t("It is not known which season this is. Please pick the right one."))
         : answer.guessed ? hint(t("The season is estimated from the previous one. Please check."))
-        : series.in_sonarr && free(known) ? hint(t("This series is already in Sonarr. The picked season is switched on; nothing else changes.")) : null,
+        : series.in_sonarr && free(known) ? hint(t("This series is already in Sonarr. The picked season is switched on, and Sonarr will monitor new seasons by itself.")) : null,
       rows.length ? el("div", { class: "meta" }, series.in_sonarr ? t("Seasons in Sonarr:") : t("Seasons (TheTVDB numbering):")) : null,
       rows.length ? el("div", { class: "seasons" }, rows) : null,
       el("div", { class: "info-links", style: "margin-top:12px" }, outLink(series.arr_url, "Sonarr"),
@@ -718,7 +721,7 @@
       errBox);
     submit.addEventListener("click", async () => {
       const seasons = boxes.filter(b => b.checked).map(b => Number(b.value));
-      if (!seasons.length) {
+      if (!seasons.length && !later) {
         errBox.hidden = false; errBox.textContent = t("Please pick at least one season.");
         return;
       }
@@ -727,10 +730,10 @@
         const done = await settled(await api(BASE + "api/series", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ anilist_id: item.anilist_id, tvdb_id: series.tvdb_id, seasons }),
+          body: JSON.stringify({ anilist_id: item.anilist_id, tvdb_id: series.tvdb_id, seasons, new_seasons: later }),
         }), "tvdb", series.tvdb_id);
         if (submit.isConnected) closeDialog(); // it may show another title by now
-        toast(t(done.message) + " " + series.title + " (" + t("Season {0}", seasons.join(", ")) + ")" + (done.warning ? ". " + t(done.warning) : ""), !!done.warning);
+        toast(t(done.message) + " " + series.title + (later ? "" : " (" + t("Season {0}", seasons.join(", ")) + ")") + (done.warning ? ". " + t(done.warning) : ""), !!done.warning);
         // Only the anime's own season changes what its card shows.
         const shown = current(item);
         if (!answer.season || seasons.includes(answer.season)) shown.requested = done.state;
@@ -754,7 +757,7 @@
           el("div", { class: "romaji" }, "AniList: " + item.title),
           series.overview ? el("p", { class: "overview" }, series.overview) : null)),
       body,
-      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, boxes.length ? t("Cancel") : t("Close")), boxes.length ? submit : null));
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, boxes.length || later ? t("Cancel") : t("Close")), boxes.length || later ? submit : null));
   }
 
   function openSeriesSearch(item) {

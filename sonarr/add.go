@@ -123,7 +123,7 @@ func (c *Client) Add(ctx context.Context, tvdbID int, o AddOptions) error {
 		"seriesType":       "standard",
 		"seasonFolder":     true,
 		"monitored":        true,
-		"monitorNewItems":  "none",
+		"monitorNewItems":  "all",
 		"seasons":          seasons,
 		// "skip" leaves the episodes as their season says.
 		"addOptions": map[string]any{"monitor": "skip", "searchForMissingEpisodes": o.Search},
