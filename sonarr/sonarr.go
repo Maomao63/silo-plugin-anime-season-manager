@@ -37,6 +37,7 @@ type Series struct {
 	Year       int
 	FirstAired string // YYYY-MM-DD, empty when unknown
 	Monitored  bool
+	NewSeasons bool // Sonarr will monitor seasons that are listed later by itself
 	Genres     []string
 	Overview   string
 	Seasons    []SeasonStats
@@ -155,6 +156,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 		Year       int      `json:"year"`
 		FirstAired string   `json:"firstAired"`
 		Monitored  bool     `json:"monitored"`
+		NewItems   string   `json:"monitorNewItems"`
 		Genres     []string `json:"genres"`
 		Overview   string   `json:"overview"`
 		Seasons    []struct {
@@ -175,7 +177,7 @@ func (c *Client) get(ctx context.Context, path string) ([]Series, error) {
 		if r.TVDBID == 0 {
 			continue
 		}
-		s := Series{ID: r.ID, TVDBID: r.TVDBID, TMDBID: r.TMDBID, Title: r.Title, Slug: r.TitleSlug, Year: r.Year, Monitored: r.Monitored, Genres: r.Genres, Overview: r.Overview}
+		s := Series{ID: r.ID, TVDBID: r.TVDBID, TMDBID: r.TMDBID, Title: r.Title, Slug: r.TitleSlug, Year: r.Year, Monitored: r.Monitored, NewSeasons: r.Monitored && r.NewItems == "all", Genres: r.Genres, Overview: r.Overview}
 		if len(r.FirstAired) >= 10 {
 			s.FirstAired = r.FirstAired[:10]
 		}

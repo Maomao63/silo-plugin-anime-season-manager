@@ -315,7 +315,8 @@ func inSonarr(it *Item, series map[int]sonarr.Series) (sonarr.Series, int, bool)
 // applySonarr marks the titles Sonarr takes care of. A request Silo has sent
 // on is marked whenever Sonarr has the series: Sonarr may monitor only single
 // episodes, or not list the season yet. Without such a request the series must
-// be monitored, a sequel's season too, and Silo must have no files of it.
+// be monitored, a sequel's season too, and Silo must have no files of it; or
+// Sonarr takes the season by itself once it is listed.
 func applySonarr(items []*Item, series map[int]sonarr.Series, proofs map[int]sonarrProof) {
 	for _, it := range items {
 		if finished(it.Requested) {
@@ -340,6 +341,12 @@ func applySonarr(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 			season = sr.Seasons[0].Number
 		}
 		if !requested && !it.InLibrary && season == 1 {
+			it.Requested = "in_sonarr"
+			continue
+		}
+		_, asked := proofs[it.AniListID]
+		open := it.seasonOpen() && it.sonarrID > 0 && !asked // its episodes may tell another season
+		if !requested && !open && !it.special() && missingSeason(sr, season) && takesNew(it, sr) {
 			it.Requested = "in_sonarr"
 			continue
 		}

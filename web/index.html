@@ -271,6 +271,8 @@
     "No profile selected. Please choose a profile in Silo and open the page again.": "Kein Profil gewählt. Bitte in Silo ein Profil wählen und die Seite neu öffnen.",
     "Not found.": "Nicht gefunden.",
     "Not listed": "Nicht gelistet",
+    "TheTVDB does not list the season of this title yet. Sonarr monitors new seasons of this series by itself. Nothing to do.": "TheTVDB führt die Staffel dieses Titels noch nicht. Sonarr überwacht neue Staffeln dieser Serie von selbst. Es ist nichts zu tun.",
+    "TheTVDB does not seem to list the season of this title yet. Please try again later. If Sonarr should take it by itself, set “Monitor New Seasons” to “All” for this series there.": "TheTVDB scheint die Staffel dieses Titels noch nicht zu führen. Bitte später noch einmal versuchen. Soll Sonarr sie von selbst übernehmen, dort bei dieser Serie „Neue Staffeln überwachen“ auf „Alle“ stellen.",
     "Not listed yet": "Noch nicht gelistet",
     "Not yet released": "Noch nicht erschienen",
     "Nothing found. Try another title (e.g. romaji).": "Nichts gefunden. Anderen Titel versuchen (z. B. Romaji).",
@@ -698,6 +700,8 @@
     const body = el("div", { class: "dlg-body" },
       answer.special ? specialHint(answer.special)
         : !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
+        : answer.taken ? el("div", { class: "hint fine" }, t("TheTVDB does not list the season of this title yet. Sonarr monitors new seasons of this series by itself. Nothing to do."))
+        : !boxes.length && answer.can_take ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later. If Sonarr should take it by itself, set “Monitor New Seasons” to “All” for this series there."))
         : !boxes.length && answer.missing ? hint(t("TheTVDB does not seem to list the season of this title yet. Please try again later."))
         : !boxes.length ? el("div", { class: "hint fine" }, known && known.total
             ? t("Already monitored in Sonarr: {0} of {1} episodes are there. Nothing to do.", known.files, known.total)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,7 @@ type sonarrProof struct {
 	season    int    // 0: no such episode
 	monitored bool
 	hasFile   bool
+	guess     bool         // without such an episode: the guessed season may well be it
 	special   specialState // only for a special
 }
 
@@ -85,7 +87,39 @@ func proveEpisode(it *Item, episodes []sonarr.Episode) sonarrProof {
 			p.season, p.monitored, p.hasFile = e.Season, e.Monitored, e.HasFile
 		}
 	}
+	p.guess = p.season == 0 && guessFits(it, episodes)
 	return p
+}
+
+// guessFits: nothing speaks against the guessed season. Long before the start
+// AniList often knows only the month, and TheTVDB lists episodes without a date.
+// A season that began long before or after the title is another one, and an OVA
+// is none at all.
+func guessFits(it *Item, episodes []sonarr.Episode) bool {
+	if !it.tvdbGuess || it.tvdbSeason <= 0 || !seriesFormats[it.Format] {
+		return false
+	}
+	first := ""
+	for _, e := range episodes {
+		if e.Season == it.tvdbSeason && e.AirDate != "" && (first == "" || e.AirDate < first) {
+			first = e.AirDate
+		}
+	}
+	if first == "" {
+		return true
+	}
+	start, late := it.Start, 100
+	if start == "" && it.Year > 0 {
+		start = strconv.Itoa(it.Year)
+	}
+	switch len(start) {
+	case len("2027"):
+		start, late = start+"-01-01", late+365
+	case len("2027-04"):
+		start, late = start+"-01", late+30
+	}
+	d, ok := daysApart(start, first)
+	return ok && (first < start && d <= 100 || first >= start && d <= late)
 }
 
 // seasonOpen: the series on TheTVDB is known, but not for certain its season.
@@ -124,7 +158,7 @@ func (s *server) loadSonarrProof(ctx context.Context, gen int, it *Item) {
 	}
 	if err != nil {
 		slog.Warn("anime-season: sonarr episodes", "title", it.Title, "error", err)
-		p.until = s.now().Add(errorTTL)
+		p.until, p.guess = s.now().Add(errorTTL), false
 	}
 	r := &s.res
 	r.mu.Lock()

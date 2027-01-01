@@ -67,6 +67,9 @@ func applyDirect(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 		if it.seasonOpen() && it.tvdbID == sr.TVDBID && ownSeason(it, sr) == 0 {
 			p, asked := proofs[it.AniListID]
 			season = p.season
+			if p.guess && !missingSeason(sr, it.tvdbSeason) {
+				season = it.tvdbSeason
+			}
 			if !asked && it.sonarrID > 0 {
 				// Its season may be monitored already: do not offer it yet.
 				it.Lookup = "searching"
@@ -81,6 +84,12 @@ func applyDirect(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 		}
 		st, ok := sr.Season(season)
 		if !ok {
+			if it.Lookup != "searching" && takesUnknown(it, sr) {
+				if it.Lookup == "unlisted" {
+					it.Total = it.Episodes
+				}
+				it.Requested, it.Lookup = "in_sonarr", ""
+			}
 			continue
 		}
 		it.Files, it.Total = st.FileCount, st.TotalCount
@@ -93,8 +102,49 @@ func applyDirect(items []*Item, series map[int]sonarr.Series, proofs map[int]son
 			it.Requested = "available"
 		case sr.Monitored && st.Monitored:
 			it.Requested = "in_sonarr"
+			if it.Status != "FINISHED" {
+				it.Total = max(it.Total, it.Episodes) // TheTVDB often lists only the first ones
+			}
 		}
 	}
+}
+
+// takesNew: Sonarr will monitor the title's season by itself once TheTVDB lists
+// it. Other formats end up among the specials, which Sonarr leaves off. A later
+// part may be added to the latest season instead, which must then be on.
+func takesNew(it *Item, sr sonarr.Series) bool {
+	if !sr.NewSeasons || !seriesFormats[it.Format] {
+		return false
+	}
+	if !rePart.MatchString(strings.Join(it.allTitles(), "\n")) {
+		return true
+	}
+	latest := sonarr.SeasonStats{Monitored: true}
+	for _, sn := range sr.Seasons {
+		if sn.Number > latest.Number {
+			latest = sn
+		}
+	}
+	return latest.Monitored
+}
+
+// takesUnknown: Sonarr takes care of the title although its season is not
+// found, as it is not listed yet (the number is then known) or all are on.
+func takesUnknown(it *Item, sr sonarr.Series) bool {
+	n := ownSeason(it, sr)
+	if n == 0 && it.tvdbID == sr.TVDBID {
+		n = it.tvdbSeason
+	}
+	return takesNew(it, sr) && (missingSeason(sr, n) || allMonitored(sr))
+}
+
+func allMonitored(sr sonarr.Series) bool {
+	for _, sn := range sr.Seasons {
+		if !sn.Monitored {
+			return false
+		}
+	}
+	return true
 }
 
 // missingSeason reports a season TheTVDB does not list yet.
@@ -173,8 +223,12 @@ func (s *server) seasonOf(ctx context.Context, sc *sonarr.Client, it *Item, sr s
 		if err != nil {
 			slog.Warn("anime-season: sonarr episodes", "title", it.Title, "error", err)
 		}
-		if p := proveEpisode(it, episodes); p.season > 0 {
+		p := proveEpisode(it, episodes)
+		if p.season > 0 {
 			return p.season, false
+		}
+		if err == nil && !p.guess {
+			return 0, false
 		}
 	}
 	if it.tvdbGuess && it.tvdbID == sr.TVDBID {
@@ -317,6 +371,10 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 		Guessed bool         `json:"guessed"`
 		// Missing: TheTVDB does not seem to list the title's season yet.
 		Missing bool `json:"missing"`
+		// Taken: Sonarr takes care of it all the same. CanTake: it would, if it
+		// monitored new seasons of the series.
+		Taken   bool `json:"taken"`
+		CanTake bool `json:"can_take"`
 		// Special: the title is not a season but some of the specials.
 		Special *specialView `json:"special,omitempty"`
 	}{Seasons: []seasonView{}}
@@ -335,6 +393,8 @@ func (s *server) handleSeries(ctx context.Context, viewer httproute.Viewer, q *s
 	}
 	out.Season, out.Guessed = s.seasonOf(ctx, sc, it, sr)
 	out.Missing = out.Season == 0 && (it.sequel || missingSeason(sr, ownSeason(it, sr)))
+	out.Taken = in && out.Missing && takesUnknown(it, sr)
+	out.CanTake = in && out.Missing && sr.Monitored && !sr.NewSeasons && seriesFormats[it.Format]
 	for _, sn := range sr.Seasons {
 		sv := seasonView{Number: sn.Number}
 		if in {

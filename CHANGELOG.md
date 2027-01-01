@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5
+
+- A new season that Sonarr already monitors is no longer offered as "Request". This happened to announced sequels for which AniList knows only the month and TheTVDB lists episodes without a date. The card now says "In Sonarr" with the episodes, for example 0/12.
+- The same goes for a season TheTVDB does not list yet, if Sonarr monitors new seasons of the series by itself ("Monitor New Seasons: All").
+- While a season is not over, the card counts the episodes AniList announces if TheTVDB lists fewer.
+
 ## 0.10.4
 
 - Tidier covers: every tag has its fixed place. The format is at the top left, the score at the top right. At the bottom, centred, are two lines on every card: whether the series is there, and its state, for example "In Sonarr · 0/24 ep.".
