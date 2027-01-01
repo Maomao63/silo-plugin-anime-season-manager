@@ -492,6 +492,14 @@ func (s *server) requestSeries(ctx context.Context, sc *sonarr.Client, cfg sonar
 	if it == nil || !directItem(it) {
 		return nil, refuse(http.StatusNotFound, "This title is no longer on the page. Please reload it.")
 	}
+	resp, err := s.requestFor(ctx, sc, cfg, it, body)
+	if err == nil {
+		s.settleQueued(ctx, body)
+	}
+	return resp, err
+}
+
+func (s *server) requestFor(ctx context.Context, sc *sonarr.Client, cfg sonarrAddConfig, it *Item, body seriesRequest) (*pluginv1.HandleHTTPResponse, error) {
 	if it.specialID == body.TVDBID {
 		if body.Link && body.Seasons[0] == 0 {
 			if !it.special() {

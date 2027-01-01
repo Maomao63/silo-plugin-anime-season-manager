@@ -278,15 +278,40 @@ func resolveServer(t *testing.T, genres string) (*server, *memStore, *atomic.Int
 	return s, store, &searches
 }
 
+func seasonsOf(t *testing.T, s *server, query string) (seasonsResponse, string, bool) {
+	t.Helper()
+	req := &pluginv1.HandleHTTPRequest{Method: "GET", Path: "/api/seasons", Headers: viewerHeaders("p1")}
+	if query != "" {
+		req.Query, _ = structpb.NewStruct(map[string]any{"version": query})
+	}
+	for range 200 {
+		resp, err := s.Handle(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			seasonsResponse
+			Version   string `json:"version"`
+			Updating  bool   `json:"updating"`
+			Unchanged bool   `json:"unchanged"`
+		}
+		if err := json.Unmarshal(resp.GetBody(), &out); err != nil {
+			t.Fatalf("%v %s", err, resp.GetBody())
+		}
+		if !out.Updating {
+			return out.seasonsResponse, out.Version, out.Unchanged
+		}
+		time.Sleep(2 * time.Millisecond) // the page asks again too
+	}
+	t.Fatal("still updating")
+	return seasonsResponse{}, "", false
+}
+
 func nextItem(t *testing.T, s *server) (Item, bool) {
 	t.Helper()
-	resp, err := s.Handle(context.Background(), &pluginv1.HandleHTTPRequest{Method: "GET", Path: "/api/seasons", Headers: viewerHeaders("p1")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out seasonsResponse
-	if err := json.Unmarshal(resp.GetBody(), &out); err != nil || len(out.Seasons) != 3 || len(out.Seasons[2].Items) != 1 {
-		t.Fatalf("%v %s", err, resp.GetBody())
+	out, _, _ := seasonsOf(t, s, "")
+	if len(out.Seasons) != 3 || len(out.Seasons[2].Items) != 1 {
+		t.Fatalf("%+v", out)
 	}
 	return out.Seasons[2].Items[0], out.Resolving
 }

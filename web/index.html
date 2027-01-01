@@ -82,6 +82,27 @@
   .btn.secondary { background: var(--panel2); color: var(--muted); border-color: var(--border); font-weight: 500; }
   .btn.info { background: var(--info-bg); color: var(--info); border-color: rgba(155,191,255,.45); }
   .empty { color: var(--muted); padding: 30px 0; }
+  .badge.queued { color: #c9b6ff; border-color: rgba(201,182,255,.5); }
+  .btn.queued { background: rgba(201,182,255,.1); color: #c9b6ff; border-color: rgba(201,182,255,.35); }
+  .queue { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); margin: 0 0 14px; }
+  .queue summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600; list-style: none; }
+  .queue summary::-webkit-details-marker { display: none; }
+  .queue summary::before { content: "›"; color: var(--muted); font-size: 18px; line-height: 1; transition: transform .15s; }
+  .queue[open] summary::before { transform: rotate(90deg); }
+  .queue summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+  .queue summary small { color: var(--muted); font-weight: 400; margin-left: auto; text-align: right; }
+  .count { background: rgba(201,182,255,.15); color: #c9b6ff; border-radius: 999px; padding: 0 9px; font-size: 13px; }
+  .queue-list { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .queue-row { display: flex; align-items: center; gap: 12px; background: var(--panel2); border-radius: 8px; padding: 6px 10px 6px 6px; }
+  .queue-row img, .queue-row .noimg { width: 36px; aspect-ratio: 2/3; object-fit: cover; border-radius: 4px; background: var(--bg); flex: none; }
+  .queue-row > div { flex: 1; min-width: 0; }
+  .queue-row small { color: var(--muted); display: block; }
+  .queue-row small.warn { color: var(--warn); }
+  .queue-row .btn, .queue-foot .btn { width: auto; margin: 0; padding: 4px 10px; font-size: 13px; flex: none; }
+  .queue-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+  .skeleton { aspect-ratio: 2 / 3.9; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } .queue summary::before { transition: none; } }
   .loading { color: var(--muted); padding: 40px 0; text-align: center; }
   dialog.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--border);
     border-radius: 16px; padding: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); }
@@ -125,6 +146,8 @@
   @media (max-width: 600px) {
     .wrap { padding: 14px 12px 50px; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+    .queue-row { flex-wrap: wrap; }
+    .queue-row > div { flex-basis: calc(100% - 60px); }
   }
 </style>
 </head>
@@ -133,6 +156,7 @@
   <a class="back" href="/" data-t>← Back to Silo</a>
   <h1>Anime Season Manager</h1>
   <p class="sub" id="sub" data-t>Data from AniList · sorted by popularity</p>
+  <div id="trouble" role="status"></div>
   <div id="notices"></div>
   <div class="finishbar" id="sonarrbar" hidden>
     <button type="button" class="btn info" id="sonarrOptions" data-t>Sonarr options</button>
@@ -141,13 +165,14 @@
     <button type="button" class="btn info" id="finishRun" data-t>Check Finish now</button>
     <span class="finishmsg" id="finishMsg"></span>
   </div>
+  <details class="queue" id="queue" hidden></details>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div class="filters">
     <div class="chips" id="formats"></div>
     <input type="search" id="filter" placeholder="Filter by title or genre" aria-label="Filter by title or genre">
     <label class="check"><input type="checkbox" id="missingOnly"> <span data-t>only missing titles</span></label>
   </div>
-  <div id="grid" class="grid"><div class="loading" data-t>Loading seasons …</div></div>
+  <div id="grid" class="grid" aria-busy="true"></div>
 </div>
 
 <dialog class="dlg" id="dlg"></dialog>
@@ -190,7 +215,6 @@
     "Sonarr did not confirm the change. Please check there before you try again.": "Sonarr hat die Änderung nicht bestätigt. Bitte dort nachsehen, bevor du es noch einmal versuchst.",
     "The season is monitored, but Sonarr did not start the search. Please start it there.": "Die Staffel wird überwacht, aber Sonarr hat die Suche nicht gestartet. Bitte dort starten.",
     "For series that the plugin adds to Sonarr.": "Für Serien, die das Plugin in Sonarr anlegt.",
-    "TheTVDB does not list this title yet. Checked again every 12 hours. Click to look yourself.": "TheTVDB führt diesen Titel noch nicht. Wird alle 12 Stunden erneut geprüft. Klicken, um selbst nachzusehen.",
     "{0}/{1} ep.": "{0}/{1} Folgen",
     "monitored": "überwacht",
     "Seasons in Sonarr:": "Staffeln in Sonarr:",
@@ -325,6 +349,42 @@
     "available": "vorhanden",
     "complete, but not in Silo's catalog": "fertig, aber nicht in Silos Katalog",
     "current": "aktuell",
+    "Queue": "Warteschlange",
+    "In the queue": "In Warteschlange",
+    "Put in the queue": "In Warteschlange",
+    "Reserve": "Vormerken",
+    "Take out": "Entfernen",
+    "Check now": "Jetzt prüfen",
+    "Checking now …": "Prüfe jetzt …",
+    "waiting for TheTVDB": "wartet auf TheTVDB",
+    "Not on TheTVDB yet. Waiting for the entry there.": "Noch nicht auf TheTVDB. Warte auf den Eintrag dort.",
+    "The plugin looks every hour. As soon as TheTVDB lists the title for certain, it is requested in Sonarr by itself.": "Das Plugin schaut jede Stunde nach. Sobald TheTVDB den Titel eindeutig führt, wird er automatisch in Sonarr angefragt.",
+    "TheTVDB does not list this title yet. Put it in the queue: the plugin then looks every hour and requests it in Sonarr as soon as it is listed.": "TheTVDB führt diesen Titel noch nicht. Setz ihn in die Warteschlange: Das Plugin schaut dann jede Stunde nach und fragt ihn in Sonarr an, sobald er gelistet ist.",
+    "Not on TheTVDB yet? Put it in the queue instead.": "Noch nicht auf TheTVDB? Dann setz den Titel in die Warteschlange.",
+    "TheTVDB does not list this title yet. Click to reserve it or to look yourself.": "TheTVDB führt diesen Titel noch nicht. Klicken, um ihn vorzumerken oder selbst zu suchen.",
+    "since {0}": "seit {0}",
+    "last checked {0}": "zuletzt geprüft {0}",
+    "not checked yet": "noch nicht geprüft",
+    "starts {0}": "startet {0}",
+    "Requested lately: {0}": "Zuletzt angefragt: {0}",
+    "Nothing is waiting right now.": "Gerade wartet nichts.",
+    "Needs you": "Braucht dich",
+    "Look yourself": "Selbst suchen",
+    "In the queue:": "In der Warteschlange:",
+    "Taken out of the queue:": "Aus der Warteschlange genommen:",
+    "TheTVDB lists it by now. It is in Sonarr:": "TheTVDB führt den Titel inzwischen. Er ist in Sonarr:",
+    "The queue was checked.": "Die Warteschlange wurde geprüft.",
+    "The queue cannot be read right now.": "Die Warteschlange ist gerade nicht lesbar.",
+    "The queue is full.": "Die Warteschlange ist voll.",
+    "The queue could not be saved. Please try again.": "Die Warteschlange konnte nicht gespeichert werden. Bitte noch einmal versuchen.",
+    "Sonarr cannot be reached right now. The plugin tries again by itself.": "Sonarr ist gerade nicht erreichbar. Das Plugin versucht es von selbst noch einmal.",
+    "Sonarr's search does not answer right now. The plugin tries again by itself.": "Die Suche von Sonarr antwortet gerade nicht. Das Plugin versucht es von selbst noch einmal.",
+    "TheTVDB lists this title under the specials of its series, which the plugin does not request.": "TheTVDB führt diesen Titel unter den Specials der Serie. Die fragt das Plugin nicht an.",
+    "TheTVDB lists the series, but it is not certain which season this title is. Please pick it yourself.": "TheTVDB führt die Serie, aber es ist nicht sicher, welche Staffel dieser Titel ist. Bitte selbst auswählen.",
+    "Your sign-in for this page has run out. Please open it again from Silo.": "Deine Anmeldung für diese Seite ist abgelaufen. Bitte öffne sie in Silo noch einmal.",
+    "Open Silo": "Silo öffnen",
+    "Silo does not answer right now. The page shows the last state and keeps trying.": "Silo antwortet gerade nicht. Die Seite zeigt den letzten Stand und versucht es weiter.",
+    "Try again": "Noch einmal versuchen",
     "last": "letzte",
     "moved": "verschoben",
     "next": "nächste",
@@ -408,8 +468,49 @@
     toastTimer = setTimeout(() => { t.className = "toast"; }, bad ? 12000 : 4500);
   }
 
+  // Silo signs a plugin page out five minutes after its last call, so the page
+  // calls now and then also while nobody looks at it or a dialog is open.
+  let lastCall = Date.now();
+  const KEEP_ALIVE = 90 * 1000;
+  setInterval(() => {
+    if (!signedOut && Date.now() - lastCall >= KEEP_ALIVE) api(BASE + "api/ping").catch(() => { /* the next call tells */ });
+  }, 30 * 1000);
+
+  let signedOut = false;
+  function trouble(...nodes) {
+    $("trouble").replaceChildren(...nodes.length ? [el("div", { class: "notice" }, nodes)] : []);
+  }
+
+  const pause = ms => new Promise(done => setTimeout(done, ms));
+  const PASSING = [502, 503, 504]; // e.g. while Silo starts the plugin
+
+  // Reading is tried again when the answer fails on the way; a change never is.
+  async function send(path, options) {
+    const reading = !options || !options.method || options.method === "GET";
+    for (let attempt = 0; ; attempt++) {
+      lastCall = Date.now();
+      let res;
+      try {
+        res = await fetch(path, Object.assign({ credentials: "same-origin", headers: { Accept: "application/json" } }, options));
+      } catch (e) {
+        if (reading && attempt < 2) { await pause(700 * (attempt + 1)); continue; }
+        throw new Error(t("Silo cannot be reached right now."));
+      }
+      // An answer of the plugin itself is JSON and final.
+      if (!reading || attempt >= 2 || !PASSING.includes(res.status) || /json/.test(res.headers.get("Content-Type") || "")) return res;
+      await pause(700 * (attempt + 1));
+    }
+  }
+
   async function api(path, options) {
-    const res = await fetch(path, Object.assign({ credentials: "same-origin", headers: { Accept: "application/json" } }, options));
+    const res = await send(path, options);
+    if (res.status === 401) {
+      signedOut = true;
+      const text = t("Your sign-in for this page has run out. Please open it again from Silo.");
+      trouble(text + " ", el("a", { href: "/" }, t("Open Silo")));
+      throw new Error(text);
+    }
+    signedOut = false;
     let body = null;
     try { body = await res.json(); } catch (_) { /* empty */ }
     if (!res.ok) {
@@ -469,12 +570,23 @@
     return "Special" + (item.total ? " · " + t("{0}/{1} ep.", item.files || 0, item.total) : "");
   }
 
+  function queueEntry(item) {
+    return ((state.data.queue || {}).entries || []).find(e => e.anilist_id === item.anilist_id);
+  }
+
+  function queueNote(entry) {
+    return !entry || !entry.note ? t("Not on TheTVDB yet. Waiting for the entry there.") : t(entry.note) + (entry.detail ? " (" + entry.detail + ")" : "");
+  }
+
   function directButton(item) {
+    if (!item.requested && item.queue) {
+      return el("button", { class: "btn queued", title: queueNote(queueEntry(item)), onclick: () => openQueued(item) }, t("In the queue"));
+    }
     if (item.requested) return el("button", { class: "btn secondary", title: stateText(item), onclick: () => openSeries(item) }, stateText(item));
     if (item.lookup === "searching") return el("button", { class: "btn secondary", disabled: true }, t("Checking …"));
     if (item.lookup === "unlisted") {
-      return el("button", { class: "btn secondary", title: t("TheTVDB does not list this title yet. Checked again every 12 hours. Click to look yourself."),
-        onclick: () => openSeries(item) }, t("Not listed yet"));
+      return el("button", { class: "btn info", title: t("TheTVDB does not list this title yet. Click to reserve it or to look yourself."),
+        onclick: () => openSeries(item) }, t("Reserve"));
     }
     if (item.lookup === "special") {
       return el("button", { class: "btn secondary", title: t("TheTVDB lists this title under the specials of its series. Click for details."),
@@ -525,6 +637,7 @@
     const there = item.in_library || item.requested === "available" || item.requested === "completed" || item.files > 0;
     const state = item.request_failed ? ["failed", t("Request failed"), item.request_error]
       : item.requested ? ["req", stateText(item)]
+      : item.queue ? ["queued", t("In the queue"), queueNote(queueEntry(item))]
       : item.lookup === "searching" ? ["", t("Checking …")]
       : item.lookup === "special" ? ["req", specialText(item)]
       : item.lookup === "unlisted" ? ["unlisted", t("Not listed")]
@@ -590,15 +703,122 @@
         buttonFor(item)));
   }
 
+  // Cards that did not change stay as they are, so nothing flickers.
+  let cards = new Map();
+  function cardOf(item) {
+    const entry = queueEntry(item);
+    const key = JSON.stringify([item, state.data.can_request, entry]);
+    const old = cards.get(item.anilist_id);
+    return old && old.key === key ? old : { key, node: card(item) };
+  }
+
   function renderGrid() {
+    const grid = $("grid");
+    grid.removeAttribute("aria-busy");
     const season = currentSeason();
     const items = season ? season.items.filter(matches) : [];
-    const grid = $("grid");
     if (!items.length) {
       grid.replaceChildren(el("div", { class: "empty" }, season && season.items.length ? t("Nothing matches this filter.") : t("No anime for this season yet.")));
       return;
     }
-    grid.replaceChildren(...items.map(card));
+    const next = new Map(items.map(item => [item.anilist_id, cardOf(item)]));
+    cards = next;
+    const nodes = [...next.values()].map(c => c.node);
+    if (nodes.length !== grid.children.length || nodes.some((n, i) => grid.children[i] !== n)) {
+      // Only what differs is touched; the keyboard focus stays on its card.
+      const keep = new Set(nodes);
+      for (const old of [...grid.children]) if (!keep.has(old)) old.remove();
+      nodes.forEach((n, i) => { if (grid.children[i] !== n) grid.insertBefore(n, grid.children[i] || null); });
+    }
+  }
+
+  // ---------- queue ----------
+  const ago = iso => {
+    const then = new Date(iso), min = Math.round((Date.now() - then) / 60000);
+    const words = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+    return min < 60 ? words.format(-Math.max(min, 0), "minute") : min < 48 * 60 ? words.format(-Math.round(min / 60), "hour") : words.format(-Math.round(min / 1440), "day");
+  };
+
+  let queueShown = "";
+  function renderQueue() {
+    const box = $("queue"), queue = state.data.queue;
+    const entries = queue ? queue.entries : [], done = queue ? queue.done : [];
+    box.hidden = !entries.length && !done.length;
+    // The times say "5 minutes ago", so an open list is drawn again each minute.
+    const key = JSON.stringify([queue, Math.floor(Date.now() / 60000)]);
+    if (box.hidden || key === queueShown) return;
+    queueShown = key;
+    const needy = entries.filter(e => e.state === "unsure" || e.state === "special").length;
+    const item = e => state.data.seasons.flatMap(s => s.items).find(i => i.anilist_id === e.anilist_id);
+    const check = el("button", { class: "btn secondary", type: "button", onclick: () => queueAction({ action: "check" }, check, t("Checking now …")) }, t("Check now"));
+    box.replaceChildren(
+      el("summary", {}, t("Queue"), el("span", { class: "count" }, String(entries.length)),
+        el("small", {}, needy ? t("Needs you") + ": " + needy : entries.length ? t("waiting for TheTVDB") : t("Nothing is waiting right now."))),
+      el("div", { class: "queue-list" },
+        entries.map(e => {
+          const take = el("button", { class: "btn secondary", type: "button", "aria-label": t("Take out") + ": " + e.title,
+            onclick: () => queueAction({ action: "remove", anilist_id: e.anilist_id }, take, "…", e.title) }, t("Take out"));
+          const facts = [e.start ? t("starts {0}", formatDate(e.start)) : "", t("since {0}", formatDate(e.added.slice(0, 10))), e.by,
+            e.checked ? t("last checked {0}", ago(e.checked)) : t("not checked yet")];
+          const known = item(e);
+          return el("div", { class: "queue-row" },
+            e.cover ? el("img", { src: e.cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : el("span", { class: "noimg" }),
+            el("div", {}, e.title,
+              el("small", { class: e.state === "waiting" ? null : "warn" }, queueNote(e)),
+              el("small", {}, facts.filter(Boolean).join(" · "))),
+            known && e.state !== "waiting" && e.state !== "failed" ? el("button", { class: "btn info", type: "button", onclick: () => openSeries(known, e.tvdb_id) }, t("Look yourself")) : null,
+            take);
+        }),
+        el("div", { class: "queue-foot" }, entries.length ? check : null,
+          done.length ? el("span", {}, t("Requested lately: {0}", done.map(d => d.title).join(", "))) : null)));
+  }
+
+  // queueAction sends one change; the page then shows what the plugin says.
+  async function queueAction(body, button, busy, title) {
+    const label = button.textContent;
+    button.disabled = true; button.textContent = busy;
+    try {
+      const done = await settled(await api(BASE + "api/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      }), "queue", body.anilist_id || 0);
+      if (title && dlg.open && button.isConnected && dlg.contains(button)) closeDialog();
+      toast(t(done.message) + (title ? " " + title : ""));
+      sentCount++;
+      await refresh();
+    } catch (e) {
+      toast((title ? title + ": " : "") + e.message, true);
+    }
+    button.disabled = false; button.textContent = label;
+  }
+
+  // Series the user has turned down for a title; the queue must not take them.
+  const turnedDown = new Map();
+  function turnDown(item, tvdbID) {
+    turnedDown.set(item.anilist_id, [...new Set([...(turnedDown.get(item.anilist_id) || []), tvdbID])]);
+  }
+
+  const queueButton = (item, tvdbID) => {
+    const b = el("button", { class: "btn queued", type: "button",
+      onclick: () => queueAction({ action: "add", anilist_id: item.anilist_id, tvdb_id: tvdbID || 0, not: (turnedDown.get(item.anilist_id) || []).filter(id => id !== tvdbID) }, b, t("Sending …"), item.title) }, t("Put in the queue"));
+    return b;
+  };
+
+  function openQueued(item) {
+    const entry = queueEntry(item) || { state: "waiting" };
+    const take = el("button", { class: "btn secondary", onclick: () => queueAction({ action: "remove", anilist_id: item.anilist_id }, take, "…", item.title) }, t("Take out"));
+    const check = el("button", { class: "btn queued", onclick: () => queueAction({ action: "check", anilist_id: item.anilist_id }, check, t("Checking now …"), item.title) }, t("Check now"));
+    openDialog(
+      el("div", { class: "dlg-head" },
+        item.cover ? el("img", { src: item.cover, alt: "", referrerpolicy: "no-referrer" }) : null,
+        el("div", {}, el("h2", {}, item.title), el("div", { class: "romaji" }, t("In the queue")))),
+      el("div", { class: "dlg-body" },
+        el("div", { class: "hint" + (entry.note ? "" : " fine") }, queueNote(entry)),
+        el("p", { class: "info-desc" }, t("The plugin looks every hour. As soon as TheTVDB lists the title for certain, it is requested in Sonarr by itself.")),
+        el("div", { class: "meta" }, [entry.added ? t("since {0}", formatDate(entry.added.slice(0, 10))) : "", entry.checked ? t("last checked {0}", ago(entry.checked)) : t("not checked yet")].filter(Boolean).join(" · ")),
+        el("div", { class: "info-links" }, el("a", { href: "#", onclick: e => { e.preventDefault(); openSeries(item, entry.tvdb_id); } }, t("Look yourself")))),
+      el("div", { class: "dlg-foot" }, take, check, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close"))));
   }
 
   // ---------- dialogs ----------
@@ -663,6 +883,8 @@
     const known = answer.seasons.find(s => s.number === answer.season);
     // Nothing to pick, but Sonarr can be told to take the season later.
     const later = !boxes.length && !!answer.can_take;
+    // Nothing to request yet, so the title can wait in the queue.
+    const reserve = !answer.special && !answer.taken && !answer.can_take && !item.requested && !item.queue && (answer.missing || !rows.length);
     // For a series Sonarr has under a title the plugin could not match.
     function linkRow() {
       const special = answer.special;
@@ -703,6 +925,7 @@
     }
     const body = el("div", { class: "dlg-body" },
       answer.special ? specialHint(answer.special)
+        : reserve && !boxes.length ? el("div", { class: "hint fine" }, t("TheTVDB does not list this title yet. Put it in the queue: the plugin then looks every hour and requests it in Sonarr as soon as it is listed."))
         : !rows.length ? hint(t("TheTVDB lists no season of this series yet. Please try again later."))
         : answer.taken ? el("div", { class: "hint fine" }, t("TheTVDB does not list the season of this title yet. Sonarr monitors new seasons of this series by itself. Nothing to do."))
         : !boxes.length && answer.can_take ? hint(t("TheTVDB does not list the season of this title yet. Request it all the same: Sonarr then monitors new seasons of this series and takes it once it is listed."))
@@ -717,8 +940,9 @@
       rows.length ? el("div", { class: "meta" }, series.in_sonarr ? t("Seasons in Sonarr:") : t("Seasons (TheTVDB numbering):")) : null,
       rows.length ? el("div", { class: "seasons" }, rows) : null,
       el("div", { class: "info-links", style: "margin-top:12px" }, outLink(series.arr_url, "Sonarr"),
-        el("a", { href: "#", onclick: e => { e.preventDefault(); openSeriesSearch(item); } }, t("Wrong series? Search"))),
+        el("a", { href: "#", onclick: e => { e.preventDefault(); turnDown(item, series.tvdb_id); openSeriesSearch(item); } }, t("Wrong series? Search"))),
       answer.special ? (tvdbID ? linkRow() : null) : series.in_sonarr && rows.length && (tvdbID || !known) ? linkRow() : null,
+      reserve && boxes.length ? el("div", { class: "hint fine" }, t("TheTVDB does not list this title yet. Put it in the queue: the plugin then looks every hour and requests it in Sonarr as soon as it is listed.")) : null,
       errBox);
     submit.addEventListener("click", async () => {
       const seasons = boxes.filter(b => b.checked).map(b => Number(b.value));
@@ -758,7 +982,7 @@
           el("div", { class: "romaji" }, "AniList: " + item.title),
           series.overview ? el("p", { class: "overview" }, series.overview) : null)),
       body,
-      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, boxes.length || later ? t("Cancel") : t("Close")), boxes.length || later ? submit : null));
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, boxes.length || later ? t("Cancel") : t("Close")), reserve ? queueButton(item, tvdbID) : null, boxes.length || later ? submit : null));
   }
 
   function openSeriesSearch(item) {
@@ -767,7 +991,7 @@
       return page.results.map(r => el("button", { class: "result", type: "button", onclick: () => openSeries(item, r.tvdb_id) },
         el("div", {}, r.title, " ", r.year && !r.title.includes("(" + r.year + ")") ? "(" + r.year + ")" : "",
           el("small", { class: "clamp2" }, [r.in_sonarr ? t("in Sonarr") : "", r.overview || ""].filter(Boolean).join(" · ")))));
-    });
+    }, item.requested || item.queue ? null : queueButton(item));
   }
 
   async function openDetail(item, target) {
@@ -892,7 +1116,7 @@
   }
 
   // searchDialog lets the user pick an entry; find returns one node per hit.
-  function searchDialog(item, title, note, find) {
+  function searchDialog(item, title, note, find, other) {
     const input = el("input", { type: "text", value: item.title, "aria-label": t("Search term") });
     const results = el("div", { class: "results" });
     const run = async () => {
@@ -914,8 +1138,9 @@
         el("div", { style: "display:flex;gap:8px" }, input, el("button", { class: "btn", style: "width:auto;margin:0", onclick: run }, t("Search"))),
         item.title_romaji ? el("div", { class: "meta", style: "margin-top:6px" }, "Romaji: ",
           el("a", { href: "#", onclick: e => { e.preventDefault(); input.value = item.title_romaji; run(); } }, item.title_romaji)) : null,
-        results),
-      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close"))));
+        results,
+        other ? el("div", { class: "hint fine" }, t("Not on TheTVDB yet? Put it in the queue instead.")) : null),
+      el("div", { class: "dlg-foot" }, el("button", { class: "btn secondary", onclick: closeDialog }, t("Close")), other || null));
     run();
   }
 
@@ -926,6 +1151,10 @@
   // The page follows Sonarr by itself: it asks again every 15 seconds, sooner
   // while titles are still being looked up, and at once when a dialog closes or
   // the tab is looked at again. It never redraws under an open dialog.
+  // updating: the plugin is reading Sonarr again, so its answer is a moment old.
+  let updating = false, quick = 0, failures = 0;
+  // The version counts only while nothing was sent since: a request changes the cards here first.
+  let versionAt = 0;
   let polls = 0, pollTimer, polling = false, pollAgain = false, sentCount = 0;
   // Requests sent from this page, until Silo's list shows them.
   const sentIds = new Map();
@@ -934,7 +1163,7 @@
   function pollLater() {
     clearTimeout(pollTimer);
     if (!state.data || state.data.disabled) return;
-    pollTimer = setTimeout(refresh, state.data.resolving && polls < 60 ? 3000 : 15000);
+    pollTimer = setTimeout(refresh, signedOut ? 60000 : updating && quick < 4 ? 1500 : state.data.resolving && polls < 60 ? 3000 : 15000);
   }
   async function refresh() {
     if (polling) { pollAgain = true; return; }
@@ -942,11 +1171,16 @@
     if (dlg.open || document.hidden) { pollLater(); return; }
     polling = true;
     polls = state.data.resolving ? polls + 1 : 0;
+    quick = updating ? quick + 1 : 0;
     const sentBefore = sentCount;
     try {
-      const data = await api(BASE + "api/seasons");
+      const data = await api(BASE + "api/seasons?version=" + encodeURIComponent(sentCount === versionAt && state.data.version || ""));
+      updating = !!data.updating;
+      if (failures) trouble();
+      failures = 0;
       // An answer from before a request would take its state back.
-      if (!dlg.open && !data.disabled && sentCount === sentBefore) {
+      if (data.unchanged) renderQueue();
+      else if (!dlg.open && !data.disabled && sentCount === sentBefore) {
         // A request sent just now may not be in this answer yet.
         for (const s of data.seasons) for (const i of s.items) {
           const until = sentIds.get(i.anilist_id);
@@ -954,11 +1188,14 @@
           if (i.requested || i.request_failed || Date.now() > until) sentIds.delete(i.anilist_id);
           else i.requested = "pending";
         }
-        const changed = JSON.stringify(data) !== JSON.stringify(state.data);
         state.data = data;
-        if (changed) { renderTabs(); renderGrid(); }
+        versionAt = sentIds.size ? -1 : sentCount;
+        renderTop(); renderTabs(); renderGrid();
       }
-    } catch (_) { /* next round */ }
+    } catch (_) {
+      // One miss goes unnoticed; the page keeps what it shows.
+      if (++failures === 3 && !signedOut) trouble(t("Silo does not answer right now. The page shows the last state and keeps trying."));
+    }
     polling = false;
     if (pollAgain) { pollAgain = false; refresh(); } else pollLater();
   }
@@ -966,16 +1203,32 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
   async function load() {
+    if (!state.data) $("grid").replaceChildren(...Array.from({ length: 14 }, () => el("div", { class: "skeleton", "aria-hidden": "true" })));
     try {
       state.data = await api(BASE + "api/seasons");
+      updating = !!state.data.updating;
+      versionAt = sentCount;
     } catch (e) {
-      $("grid").replaceChildren(el("div", { class: "empty" }, t("Loading failed: {0}", e.message)));
+      if (state.data) { pollLater(); return; } // the old cards are better than none
+      $("grid").replaceChildren(el("div", { class: "empty" }, t("Loading failed: {0}", e.message), " ",
+        el("button", { class: "btn", style: "width:auto", onclick: load }, t("Try again"))));
       return;
     }
+    renderTop();
+    if (state.data.disabled) return;
+    renderTabs();
+    renderFormats();
+    renderGrid();
+    pollLater();
+  }
+
+  // Everything above the cards.
+  function renderTop() {
     $("finishbar").hidden = !state.data.finish_enabled;
     $("sonarrbar").hidden = !state.data.sonarr_options;
     if (state.data.disabled) {
       $("notices").replaceChildren(el("div", { class: "notice" }, t("The season page is switched off in the plugin settings.")));
+      $("queue").hidden = true;
       for (const id of ["tabs", "grid"]) $(id).replaceChildren();
       document.querySelector(".filters").style.display = "none";
       return;
@@ -985,10 +1238,7 @@
     if (!state.data.can_request && state.data.request_reason) notices.push(el("div", { class: "notice" }, t(state.data.request_reason)));
     $("notices").replaceChildren(...notices);
     if (state.data.viewer) $("sub").textContent = t("Hello {0}", state.data.viewer) + " · " + t("Data from AniList · sorted by popularity");
-    renderTabs();
-    renderFormats();
-    renderGrid();
-    pollLater();
+    renderQueue();
   }
   $("sonarrOptions").addEventListener("click", async () => {
     loadingDialog(t("Loading from Sonarr …"));

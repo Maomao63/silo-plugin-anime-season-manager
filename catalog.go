@@ -77,6 +77,9 @@ type Item struct {
 	// lists it under a series' specials, which are not requested.
 	Lookup string `json:"lookup,omitempty"`
 
+	// Queue is the title's state in the queue (see queue.go), or empty.
+	Queue string `json:"queue,omitempty"`
+
 	// sequel: AniList names a prequel, so a title match must be exact in
 	// the year. tvdbID and tvdbSeason come from the mapping list.
 	sequel     bool

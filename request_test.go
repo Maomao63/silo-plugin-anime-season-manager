@@ -30,6 +30,8 @@ type requestFixture struct {
 	creates     []string // bodies Silo got
 	adds        []string // bodies Sonarr got
 	episodes    string   // Sonarr's episodes of series 9
+	seasonReads int      // calls to AniList
+	byID        bool     // AniList also answers for single titles
 	mineReads   int
 	searches    int      // Silo's, by title
 	reads       int      // how often they were read
@@ -80,9 +82,10 @@ func requestServer(t *testing.T, add map[string]any) (*server, *requestFixture) 
 		switch {
 		case r.URL.Path == "/anilist":
 			media := ""
-			if strings.Contains(string(body), `"WINTER"`) {
+			if strings.Contains(string(body), `"WINTER"`) || f.byID && strings.Contains(string(body), `"ids"`) {
 				media = f.media
 			}
+			f.seasonReads++
 			_, _ = w.Write([]byte(`{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[` + media + `]}}}`))
 		case r.URL.Path == "/mapping":
 			_, _ = w.Write([]byte(f.mapping))

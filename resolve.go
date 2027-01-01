@@ -30,6 +30,8 @@ const (
 	specialTTL    = time.Minute      // a switch of an episode that has not aired shows in no list
 	arrTTL        = 10 * time.Second // Sonarr and Radarr lists; the open page asks every 15 s
 	arrErrorTTL   = time.Minute      // when one does not answer
+	arrReadLimit  = 30 * time.Second // for reading one of them
+	arrWait       = 5 * time.Second  // the page waits that long for the first one
 	resolveBudget = 5 * time.Minute
 	resolveJobs   = 3 // parallel lookups
 )
@@ -160,44 +162,92 @@ func (r *resolver) forgetState(profileID, mediaType string, tmdbID int) {
 
 // ---------- Sonarr and Radarr ----------
 
-// arrCache keeps the title list of Sonarr or Radarr for a short time.
+// arrCache keeps the title list of Sonarr or Radarr for a short time. A large
+// library takes Sonarr a second or more, so the page gets the last list at
+// once while a new one is read in the background.
 type arrCache[T any] struct {
-	mu    sync.Mutex
-	list  map[int]T
-	until time.Time
+	mu      sync.Mutex
+	list    map[int]T
+	until   time.Time
+	changed bool          // the list is known to be out of date: wait for a new one
+	stamp   int           // raised by reset and expire, so a read that began before does not count
+	running chan struct{} // closed when the current read ends
 }
 
 func (c *arrCache[T]) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.list, c.until = nil, time.Time{}
+	c.list, c.until, c.running = nil, time.Time{}, nil
+	c.stamp++
 }
 
-// expire makes the next get ask again; without an answer the list stays.
+// expire makes the next get wait for a new list; without an answer the old one
+// stays.
 func (c *arrCache[T]) expire() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.until = time.Time{}
+	c.until, c.changed, c.running = time.Time{}, true, nil
+	c.stamp++
 }
 
 // get returns the list, or the last known one when the service does not
-// answer.
-func (c *arrCache[T]) get(ctx context.Context, now func() time.Time, name string, load func(context.Context) (map[int]T, error)) map[int]T {
+// answer. updating: a newer one is on its way.
+func (c *arrCache[T]) get(ctx context.Context, now func() time.Time, name string, load func(context.Context) (map[int]T, error)) (list map[int]T, updating bool) {
+	limit := time.After(arrWait)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if now().Before(c.until) {
-		return c.list
+	for {
+		if now().Before(c.until) {
+			return c.list, false
+		}
+		c.read(ctx, now, name, load)
+		running, stamp := c.running, c.stamp
+		if c.list != nil && !c.changed {
+			return c.list, true
+		}
+		c.mu.Unlock()
+		over := false
+		select {
+		case <-running:
+		case <-limit:
+			over = true
+		case <-ctx.Done():
+			over = true
+		}
+		c.mu.Lock()
+		// Discarded by a change meanwhile: this read does not count, so read again.
+		if over || c.stamp == stamp {
+			return c.list, c.running != nil || c.stamp != stamp
+		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	list, err := load(ctx)
-	if err != nil {
-		slog.Warn("anime-season: "+name+" list", "error", err)
-		c.until = now().Add(arrErrorTTL)
-		return c.list
+}
+
+// read starts reading the list unless that is going on. The caller holds c.mu.
+func (c *arrCache[T]) read(ctx context.Context, now func() time.Time, name string, load func(context.Context) (map[int]T, error)) {
+	if c.running == nil {
+		done, stamp, began := make(chan struct{}), c.stamp, now()
+		c.running = done
+		go func() {
+			defer close(done)
+			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), arrReadLimit)
+			defer cancel()
+			list, err := load(bg)
+			if err != nil {
+				slog.Warn("anime-season: "+name+" list", "error", err)
+			}
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.stamp != stamp {
+				return
+			}
+			c.running, c.changed = nil, false
+			if err != nil {
+				c.until = began.Add(arrErrorTTL)
+				return
+			}
+			c.list, c.until = list, began.Add(arrTTL)
+		}()
 	}
-	c.list, c.until = list, now().Add(arrTTL)
-	return c.list
 }
 
 // arrLists is what Sonarr and Radarr already have; a list is nil without
@@ -205,6 +255,8 @@ func (c *arrCache[T]) get(ctx context.Context, now func() time.Time, name string
 type arrLists struct {
 	series map[int]sonarr.Series // TVDB ID
 	movies map[int]radarr.Movie  // TMDB ID
+	// updating: newer lists are on their way.
+	updating bool
 }
 
 func (s *server) arrLists(ctx context.Context) arrLists {
@@ -212,22 +264,24 @@ func (s *server) arrLists(ctx context.Context) arrLists {
 	sc, rc := s.finish.sonarr, s.radarr
 	s.mu.RUnlock()
 	var out arrLists
+	var newSeries, newMovies bool
 	var wg sync.WaitGroup
 	if sc.Configured() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out.series = s.res.series.get(ctx, s.now, "sonarr", sc.Series)
+			out.series, newSeries = s.res.series.get(ctx, s.now, "sonarr", sc.Series)
 		}()
 	}
 	if rc.Configured() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out.movies = s.res.movies.get(ctx, s.now, "radarr", rc.Movies)
+			out.movies, newMovies = s.res.movies.get(ctx, s.now, "radarr", rc.Movies)
 		}()
 	}
 	wg.Wait()
+	out.updating = newSeries || newMovies
 	return out
 }
 
@@ -1026,6 +1080,7 @@ func (s *server) loadMatches(ctx context.Context) {
 			saved[id] = m
 		}
 		r.matches = saved
+		r.misses = s.readMisses(ctx, st, r.misses)
 	}
 	for id, m := range r.matches {
 		if m.PickedTVDB == 0 && s.now().Sub(m.Found) > matchTTL {
@@ -1043,11 +1098,15 @@ func (s *server) saveMatches(ctx context.Context, gen int) {
 		return
 	}
 	raw, err := json.Marshal(r.matches)
+	misses := savedMisses(r.misses, s.now())
 	r.mu.Unlock()
 	if err == nil {
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		err = st.WriteInstanceState(sctx, matchStateKey, raw)
+		if err == nil && misses != nil {
+			err = st.WriteInstanceState(sctx, missStateKey, misses)
+		}
 	}
 	if err != nil {
 		slog.Warn("anime-season: save matches", "error", err)

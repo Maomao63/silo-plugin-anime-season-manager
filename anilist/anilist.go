@@ -207,6 +207,11 @@ type Client struct {
 	failed map[Season]time.Time
 	// fetching serialises refreshes so parallel cold page views fetch once.
 	fetching sync.Mutex
+	behind   map[Season]bool // refreshes running in the background
+
+	// Restore and Keep, when set, carry the seasons over a restart.
+	Restore func(s Season) (media []Media, fetched time.Time, ok bool)
+	Keep    func(s Season, media []Media, fetched time.Time)
 }
 
 type cached struct {
@@ -224,18 +229,74 @@ func NewClient(userAgent string) *Client {
 		now:       time.Now,
 		cache:     map[Season]cached{},
 		failed:    map[Season]time.Time{},
+		behind:    map[Season]bool{},
 	}
 }
 
 // SetEndpoint points the client somewhere else (tests).
 func (c *Client) SetEndpoint(endpoint string) { c.endpoint = endpoint }
 
-// Season returns the season's anime, most popular first. A failed refresh
+// staleFor is how long an old answer is still shown while a new one is fetched.
+const staleFor = 7 * 24 * time.Hour
+
+// Season returns the season's anime, most popular first. An answer that is out
+// of date is returned at once and refreshed in the background. A failed refresh
 // falls back to the last good answer when there is one.
 func (c *Client) Season(ctx context.Context, s Season) ([]Media, error) {
-	if media, fresh, _ := c.lookup(s); fresh {
+	c.restore(s)
+	if media, fresh, failedRecently := c.lookup(s); fresh {
+		return media, nil
+	} else if media != nil && c.usable(s) {
+		if !failedRecently {
+			c.refreshBehind(ctx, s)
+		}
 		return media, nil
 	}
+	return c.refresh(ctx, s)
+}
+
+func (c *Client) usable(s Season) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now().Sub(c.cache[s].fetched) < staleFor
+}
+
+func (c *Client) restore(s Season) {
+	c.mu.Lock()
+	_, known := c.cache[s]
+	c.mu.Unlock()
+	if known || c.Restore == nil {
+		return
+	}
+	media, fetched, ok := c.Restore(s)
+	if !ok || media == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, known := c.cache[s]; !known {
+		c.cache[s] = cached{media: media, fetched: fetched}
+	}
+}
+
+func (c *Client) refreshBehind(ctx context.Context, s Season) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.behind[s] {
+		return
+	}
+	c.behind[s] = true
+	go func() {
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		_, _ = c.refresh(bg, s)
+		c.mu.Lock()
+		delete(c.behind, s)
+		c.mu.Unlock()
+	}()
+}
+
+func (c *Client) refresh(ctx context.Context, s Season) ([]Media, error) {
 	c.fetching.Lock()
 	defer c.fetching.Unlock()
 	media, fresh, failedRecently := c.lookup(s)
@@ -250,6 +311,9 @@ func (c *Client) Season(ctx context.Context, s Season) ([]Media, error) {
 		return nil, errors.New("anilist: unavailable, retrying later")
 	}
 	fetched, err := c.fetch(ctx, s)
+	if err == nil && len(fetched) > 0 && c.Keep != nil {
+		c.Keep(s, fetched, c.now())
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {

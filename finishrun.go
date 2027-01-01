@@ -83,7 +83,11 @@ type scheduledTask struct {
 	s *server
 }
 
-func (t scheduledTask) Run(ctx context.Context, _ *pluginv1.RunScheduledTaskRequest) (*pluginv1.RunScheduledTaskResponse, error) {
+func (t scheduledTask) Run(ctx context.Context, req *pluginv1.RunScheduledTaskRequest) (*pluginv1.RunScheduledTaskResponse, error) {
+	if strings.HasSuffix(req.GetTaskKey(), queueTask) {
+		t.s.checkQueue(ctx)
+		return &pluginv1.RunScheduledTaskResponse{}, nil
+	}
 	if !t.s.finishSettings().enabled {
 		return &pluginv1.RunScheduledTaskResponse{}, nil
 	}

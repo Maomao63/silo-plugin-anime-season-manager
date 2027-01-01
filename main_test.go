@@ -30,7 +30,7 @@ func TestManifestLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := m.GetHttpRoutes()
-	if len(routes) != 5 || routes[2].GetPath() != "/api/finish-run" || !routes[0].GetNavigable() || routes[0].GetNavigationKind() != "user" || routes[0].GetAccess() != "authenticated" {
+	if len(routes) != 6 || routes[2].GetPath() != "/api/finish-run" || !routes[0].GetNavigable() || routes[0].GetNavigationKind() != "user" || routes[0].GetAccess() != "authenticated" {
 		t.Fatalf("routes: %+v", routes)
 	}
 }

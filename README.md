@@ -16,6 +16,7 @@ A plugin for [Silo](https://github.com/Silo-Server/silo-server) that shows the l
 - **Status at a glance:** in your library, requested, or already monitored by Sonarr or Radarr.
 - **Requests through Silo:** routing, approval and limits apply as usual. The matching season is already selected.
 - **Straight to Sonarr (optional):** series can go to your Sonarr directly, with TheTVDB's seasons and episodes, even if TMDB does not list them yet.
+- **Queue:** titles TheTVDB does not list yet can be reserved. The plugin looks every hour and requests them in Sonarr once they are listed.
 - **Careful matching:** sequels are matched to the right season by their start date. Uncertain titles are left for you to pick by hand, and titles TMDB does not know yet are marked *Not listed*.
 - **Filters:** TV, ONA, films, shorts, title or genre, and "only missing titles".
 - **Direct links** to AniList, MyAnimeList, and the title's page in Sonarr or Radarr.
@@ -82,8 +83,9 @@ With **Add series to Sonarr directly** on, the page requests series through your
 | Series in Sonarr that is switched off | It is switched on with only the picked season. |
 | No certain match | You pick the series from Sonarr's search. The page remembers it for this title. If Sonarr already monitors it, **Only save the match** links the two without changing Sonarr. |
 
+- A title TheTVDB does not list yet, in a series Sonarr does not have, can be put in the **queue**. Every hour the plugin looks again and requests it once its series and season are certain. If TheTVDB lists the series but the season is not certain, the list on the page asks you to pick it. You can take titles out at any time.
 - Specials (season 0 on TheTVDB) show their state in Sonarr but are not requested. Switch them on in Sonarr by hand.
-- Nothing happens without your click, and you see the series and its seasons before.
+- Nothing happens without your click. You see the series and its seasons before, except for titles you put in the queue.
 - Pick the quality profile and root folder for new series on the page under **Sonarr options**; the lists come from your Sonarr. Only admins see the button. If Sonarr has just one of each, you need not pick anything.
 - **Silo's approval, limits and request list do not apply to these series.** Only profiles of the account the API key belongs to can request, and only if Silo allows them to make requests.
 

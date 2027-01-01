@@ -3,6 +3,10 @@
 ## 0.11.0
 
 - The page also shows the last season, to the left of the current one. Its titles have the same states and can be requested like the others. The page still opens with the current season.
+- **Queue**, with **Add series to Sonarr directly** on: a title TheTVDB does not list yet can be reserved. The plugin looks every hour and requests it in Sonarr as soon as it is listed and the season is certain. The card says "In the queue", and a list above the seasons shows what is waiting, what needs you and what was requested lately.
+- The page no longer signs you out. Silo ends the sign-in of a plugin page five minutes after its last call, and the page did not call while it was in the background or a dialog was open. That was the cause of the error 401.
+- Faster: the page shows the last known state at once and reads Sonarr, Radarr and AniList behind it. The seasons and earlier searches survive when Silo stops the idle plugin.
+- Calmer: cards that did not change are no longer redrawn, a short failure is tried again unseen, and a longer one leaves the last state on the page.
 
 ## 0.10.6
 

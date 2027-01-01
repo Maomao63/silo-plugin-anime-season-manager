@@ -10,7 +10,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -78,6 +80,7 @@ type server struct {
 	outcomes requestRuns
 	// arrWrite is held while Sonarr is changed.
 	arrWrite sync.Mutex
+	queue    queueRunner
 
 	profilesMu      sync.Mutex
 	owner           silo.KeyOwner
@@ -90,7 +93,7 @@ func newServer() *server {
 	if version != "" {
 		ua += "/" + version
 	}
-	return &server{
+	s := &server{
 		anilist:     anilist.NewClient(ua),
 		mapping:     mapping.NewStore(ua),
 		now:         time.Now,
@@ -113,6 +116,8 @@ func newServer() *server {
 		finish:            finishConfig{sonarr: sonarr.NewClient("", "")},
 		radarr:            radarr.NewClient("", ""),
 	}
+	s.anilist.Restore, s.anilist.Keep = s.restoreSeason, s.keepSeason
+	return s
 }
 
 // boolField reads a switch; a missing field means def.
@@ -271,7 +276,7 @@ func (s *server) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*
 		if !s.pageEnabled() {
 			return jsonOK(map[string]bool{"disabled": true, "finish_enabled": s.finishSettings().enabled})
 		}
-		return s.handleSeasons(ctx, viewer)
+		return s.handleSeasons(ctx, viewer, queryString(req.GetQuery(), "version"))
 	case req.GetMethod() == http.MethodPost && path == "/api/finish-run":
 		return s.handleFinishRun(ctx, viewer)
 	case req.GetMethod() == http.MethodGet && path == "/api/detail":
@@ -280,6 +285,11 @@ func (s *server) Handle(ctx context.Context, req *pluginv1.HandleHTTPRequest) (*
 		return s.handleSeries(ctx, viewer, req.GetQuery())
 	case req.GetMethod() == http.MethodPost && path == "/api/series":
 		return s.handleSeriesRequest(ctx, viewer, req)
+	case req.GetMethod() == http.MethodGet && path == "/api/ping":
+		// Silo signs a plugin page out five minutes after its last call.
+		return jsonOK(map[string]bool{"ok": true})
+	case req.GetMethod() == http.MethodPost && path == "/api/queue":
+		return s.handleQueue(ctx, viewer, req)
 	case req.GetMethod() == http.MethodGet && path == "/api/series-search":
 		return s.handleSeriesSearch(ctx, viewer, req.GetQuery())
 	case path == "/api/sonarr-options" && (req.GetMethod() == http.MethodGet || req.GetMethod() == http.MethodPost):
@@ -360,16 +370,61 @@ type seasonsResponse struct {
 	SonarrOptions bool `json:"sonarr_options,omitempty"`
 	// Resolving: titles are still being looked up; the page asks again.
 	Resolving bool `json:"resolving,omitempty"`
+	// Queue: titles waiting for TheTVDB, only where series go to Sonarr directly.
+	Queue *queueView `json:"queue,omitempty"`
 }
 
-func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*pluginv1.HandleHTTPResponse, error) {
+func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer, known string) (*pluginv1.HandleHTTPResponse, error) {
 	began := time.Now()
 	out := seasonsResponse{Viewer: firstNonEmpty(viewer.ProfileName, viewer.UserName), FinishEnabled: s.finishSettings().enabled}
 	_, _, direct := s.directMode()
 	out.SonarrOptions = viewer.Admin && direct
-	entries, err := s.mapping.Entries(ctx)
-	if err != nil {
-		slog.Warn("anime-season: mapping", "error", err)
+
+	// None of these needs another one, so none has to wait.
+	var (
+		wg                sync.WaitGroup
+		entries           map[int]mapping.Entry
+		mapErr            error
+		arr               arrLists
+		profileID, reason string
+		requests          []silo.Request
+		queue             queueFile
+	)
+	keys, seasons := pageSeasons(s.now())
+	lists, listErrs := make([][]anilist.Media, len(seasons)), make([]error, len(seasons))
+	for _, load := range []func(){
+		func() { entries, mapErr = s.mapping.Entries(ctx) },
+		func() { arr = s.arrLists(ctx) },
+		func() {
+			for i, season := range seasons {
+				lists[i], listErrs[i] = s.anilist.Season(ctx, season)
+			}
+		},
+		func() {
+			if profileID, reason = s.actingProfile(ctx, viewer); profileID == "" {
+				return
+			}
+			var err error
+			if requests, err = s.myRequests(ctx, profileID); err != nil {
+				slog.Warn("anime-season: my requests", "error", err)
+			}
+			if direct {
+				if queue, err = s.readQueue(ctx); err != nil {
+					slog.Warn("anime-season: queue", "error", err)
+				}
+			}
+		},
+	} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			load()
+		}()
+	}
+	wg.Wait()
+
+	if mapErr != nil {
+		slog.Warn("anime-season: mapping", "error", mapErr)
 		out.Warnings = append(out.Warnings, "The mapping list (AniList → TMDB) cannot be reached right now; requests only work through the search.")
 		entries = map[int]mapping.Entry{}
 	}
@@ -379,20 +434,18 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 	if halfSet {
 		out.Warnings = append(out.Warnings, "Sonarr or Radarr has an API key but no address in the plugin settings, so it is not used.")
 	}
-	keys, seasons := pageSeasons(s.now())
 	var all []*Item
 	aniListDown := false
 	for i, season := range seasons {
 		view := SeasonView{Key: keys[i], Label: season.Label(), Items: []Item{}}
-		media, err := s.anilist.Season(ctx, season)
-		if err != nil {
+		if err := listErrs[i]; err != nil {
 			slog.Warn("anime-season: anilist", "season", season, "error", err)
 			if !aniListDown {
 				out.Warnings = append(out.Warnings, "AniList cannot be reached right now.")
 			}
 			aniListDown = true
 		}
-		for _, m := range media {
+		for _, m := range lists[i] {
 			it := buildItem(m, entries)
 			if it.Year == 0 {
 				it.Year = season.Year // AniList has no start date yet
@@ -406,15 +459,7 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 			all = append(all, &out.Seasons[i].Items[j])
 		}
 	}
-	profileID, reason := s.actingProfile(ctx, viewer)
 	out.CanRequest, out.RequestReason = profileID != "", reason
-	var requests []silo.Request
-	if profileID != "" {
-		if requests, err = s.myRequests(ctx, profileID); err != nil {
-			slog.Warn("anime-season: my requests", "error", err)
-		}
-	}
-	arr := s.arrLists(ctx)
 	s.loadMatches(ctx)
 	mark := func() {
 		s.applyMatches(all, arr)
@@ -445,7 +490,34 @@ func (s *server) handleSeasons(ctx context.Context, viewer httproute.Viewer) (*p
 		}
 		s.applyLinks(all, arr)
 	}
-	return jsonOK(out)
+	if direct && profileID != "" {
+		applyQueue(all, queue)
+		out.Queue = queue.view()
+		s.queueIfDue(ctx, queue)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	// Most of the time nothing has changed since the page last asked.
+	sum := sha256.Sum256(raw)
+	version := hex.EncodeToString(sum[:12])
+	if known == version {
+		return jsonOK(seasonsUnchanged{Unchanged: true, Version: version, Updating: arr.updating})
+	}
+	return jsonOK(struct {
+		seasonsResponse
+		Version  string `json:"version"`
+		Updating bool   `json:"updating,omitempty"`
+	}{out, version, arr.updating})
+}
+
+// seasonsUnchanged answers a page that already has this version. Updating:
+// newer lists of Sonarr and Radarr are on their way, so ask again soon.
+type seasonsUnchanged struct {
+	Unchanged bool   `json:"unchanged"`
+	Version   string `json:"version"`
+	Updating  bool   `json:"updating,omitempty"`
 }
 
 func (s *server) markPresence(ctx context.Context, items []*Item) {
